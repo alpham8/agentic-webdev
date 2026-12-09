@@ -48,7 +48,7 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 ### Top Features
 
 - **Frontend Design Skills** — Animation engineering (timing, easing, springs), UI audit & redesign workflow (anti-AI-slop patterns), typography, colour systems, micro-interactions
-- **Shopware Skills (13)** — Entry-point skill routes to DAL, services, storefront, administration, CMS elements, deployment, version compatibility & migration, troubleshooting, Shopware 5, Composable Frontends, DDEV setup, dustin/shopware-utils
+- **Shopware Skills (14)** — Entry-point skill routes to DAL, services, storefront, administration, CMS elements, deployment, version compatibility & migration, troubleshooting, Shopware 5, Composable Frontends, DDEV setup, Security Plugin rollout, dustin/shopware-utils
 - **Symfony Skills** — Full framework coverage + project scaffolding blueprint (Vite, DDEV, i18n, CAPTCHA, deploy)
 - **PHP Skills** — Modern PHP 8.0–8.4, strict typing, security (OWASP Top 10), PSR standards
 - **ECMAScript Skills** — TypeScript type system, Vue 2/3, Svelte 5, async patterns, decorators
@@ -108,6 +108,7 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 | `shopware-composable-frontends` | Headless frontends |
 | `shopware-ddev` | Shopware-specific DDEV setup (Elasticsearch, Redis, Varnish, Mailpit) |
 | `shopware-utils` | dustin/shopware-utils library (sub-bundles, auto-resources, configuration objects) |
+| `shopware-security-plugin` | Shopware 6 Security Plugin in Composer shops: version matrix, first install, fast updates on security releases, no auto-update, `composer audit` ignores, handling Shopware security notices |
 | `vue` | Vue 2 Options API + Vue 3 Composition API, script setup, reactivity, props/emits, slots, Pinia, TypeScript integration, Shopware Admin patterns |
 | `svelte` | Svelte 5 runes ($state, $derived, $effect, $props), TypeScript, mounting in Symfony/Twig apps, lifecycle, transitions, real-world patterns |
 | `typescript` | Type system, generics, utility types, type guards, discriminated unions, decorators (TC39 + legacy), tsconfig, DOM typing, async patterns |
@@ -412,41 +413,18 @@ The following plugins are pre-configured in `settings.json` and will be auto-ins
 - `playwright` — **disabled**: it starts Playwright on the host; the `playwright-chromium` / `playwright-firefox` MCP servers run it inside DDEV instead
 - `claude-mem` — persistent cross-session memory with tree-sitter code exploration
 
-### Agent Browser (optional, for AI-driven browser automation)
+### Agent Browser (optional, outside of projects only)
 
-[agent-browser](https://github.com/vercel-labs/agent-browser) is a native Rust CLI for browser automation via CDP (Chrome DevTools Protocol). It provides accessibility-tree snapshots and compact element references -- useful for testing, scraping, and interacting with web apps from Claude Code.
+[agent-browser](https://github.com/vercel-labs/agent-browser) is a native Rust CLI for browser automation via CDP (Chrome DevTools Protocol), with accessibility-tree snapshots and compact element references.
+
+> **Not for project work.** Rule 10 makes Playwright via the DDEV add-on the only browser for projects: tests, looking at project pages and agent-driven browsing all go through the `playwright` skill and the `playwright-chromium` / `playwright-firefox` MCP servers inside DDEV. agent-browser runs a browser on the host, so it is limited to tasks that belong to no project — automating Electron desktop apps, Slack, or general web research. Its skill's advice to "prefer agent-browser over any built-in browser automation" does not apply to project work.
 
 ```bash
-# Install the CLI globally
-npm i -g agent-browser && agent-browser install
-
-# Or install as a Claude Code skill only
+# Install as a skill
 npx skills add https://github.com/vercel-labs/agent-browser --skill agent-browser
 ```
 
-After installation, load the documentation matching your installed version:
-
-```bash
-# Core workflows, patterns, troubleshooting
-agent-browser skills get core
-
-# Complete command reference
-agent-browser skills get core --full
-```
-
-**Key capabilities:**
-- Three browser modes: headless Chromium, real Chrome with profiles, cloud-hosted remote
-- 15+ command categories: navigation, inspection, interactions, data extraction, cookies, JavaScript
-- Session management, authentication vault, state persistence, video recording
-- No Playwright/Puppeteer dependency (native Rust binary)
-
-**Specialised skill modules:**
-
-```bash
-agent-browser skills get electron    # Desktop apps (Electron)
-agent-browser skills get slack       # Slack automation
-agent-browser skills get dogfood     # QA testing workflows
-```
+Load the documentation matching the installed version with `agent-browser skills get core` (`--full` for the complete command reference). Specialised modules: `agent-browser skills get electron`, `agent-browser skills get slack`.
 
 ### claude-mem (persistent memory)
 
@@ -516,7 +494,7 @@ If you find this useful, please go and star their original repositories first.
 | `content-testing` | Authored for this repo |
 | `tech-colleague-de`, `copywriter-de`, `marketing-copywriter-de` | Authored for this repo — see *Writing Skills* sources below |
 | `seo` | Authored for this repo — see *SEO Skill* sources below |
-| `php`, `symfony`, `symfony-project-setup`, `shopware`, `shopware-dal`, `shopware-services`, `shopware-storefront`, `shopware-administration`, `shopware-cms-elements`, `shopware-deployment`, `shopware-versions`, `shopware-troubleshooting`, `shopware5`, `shopware-composable-frontends`, `shopware-ddev`, `shopware-utils`, `vue`, `svelte`, `typescript`, `csharp`, `aspnet-core`, `ddev`, `playwright`, `mixxx-cpp` | Authored for this repo, distilled from each project's official documentation |
+| `php`, `symfony`, `symfony-project-setup`, `shopware`, `shopware-dal`, `shopware-services`, `shopware-storefront`, `shopware-administration`, `shopware-cms-elements`, `shopware-deployment`, `shopware-versions`, `shopware-troubleshooting`, `shopware5`, `shopware-composable-frontends`, `shopware-ddev`, `shopware-utils`, `shopware-security-plugin`, `vue`, `svelte`, `typescript`, `csharp`, `aspnet-core`, `ddev`, `playwright`, `mixxx-cpp` | Authored for this repo, distilled from each project's official documentation |
 
 ### Writing Skills — Research Sources
 

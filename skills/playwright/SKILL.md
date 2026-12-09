@@ -27,7 +27,7 @@ test-only repository. The browser comes from DDEV, never from the host.
 | `pip install pytest-playwright` / host venv for browser tests | Node test package in `test/playwright` inside DDEV |
 | Microsoft Playwright Docker image, other Playwright add-ons | `Lullabot/ddev-playwright` |
 | `ignoreHTTPSErrors: true` for `*.ddev.site` | nothing — the add-on makes all three browsers trust DDEV's CA |
-| A host-side Playwright MCP / browser tool that happens to be available | screenshot or spec via `ddev playwright`, or the in-container MCP (below) |
+| A host-side browser tool that happens to be available (host Playwright MCP, `agent-browser`) | screenshot or spec via `ddev playwright`, or the in-container MCP (below) |
 
 Time pressure does not change this. The first `ddev install-playwright` builds for several minutes — tell the user
 up front and let it run; later starts reuse the image.

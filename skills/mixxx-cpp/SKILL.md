@@ -11,7 +11,7 @@ description: Mixxx DJ software C++ development conventions, architecture pattern
 # Build from the Mixxx checkout root (pin CC/CXX in case `cc` on PATH is not a compiler)
 CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake -S . -B build \
     -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
-cmake --build build --parallel $(nproc)
+cmake --build build -j$(( $(nproc) / 2 ))
 
 # Incremental build (single target for fast iteration)
 cmake --build build --target mixxx-lib   # library only, no link

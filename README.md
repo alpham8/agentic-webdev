@@ -48,7 +48,7 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 ### Top Features
 
 - **Frontend Design Skills** — Animation engineering (timing, easing, springs), UI audit & redesign workflow (anti-AI-slop patterns), typography, colour systems, micro-interactions
-- **Shopware Skills (14)** — Entry-point skill routes to DAL, services, storefront, administration, CMS elements, deployment, version compatibility & migration, troubleshooting, Shopware 5, Composable Frontends, DDEV setup, Security Plugin rollout, dustin/shopware-utils
+- **Shopware Skills (25)** — Entry-point skill routes to DAL, services and extension events, storefront, themes, apps, administration (Vite, Meteor), CMS elements, checkout and payments, flows and rules, content/SEO, shopware-cli, testing, deployment, version compatibility & EOL dates, upgrade playbook, hosting & performance configuration (incl. PaaS), security plugin, troubleshooting, B2B, Shopware 5 (EOL, safefive) and the 5→6 Migration Assistant, Composable Frontends, DDEV commands, dustin/shopware-utils
 - **Symfony Skills** — Full framework coverage + project scaffolding blueprint (Vite, DDEV, i18n, CAPTCHA, deploy)
 - **PHP Skills** — Modern PHP 8.0–8.4, strict typing, security (OWASP Top 10), PSR standards
 - **ECMAScript Skills** — TypeScript type system, Vue 2/3, Svelte 5, async patterns, decorators
@@ -99,16 +99,27 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 | `shopware-dal` | Data Abstraction Layer, EntityExtension, custom fields |
 | `shopware-services` | Event subscribers, Store API routes, service decoration, scheduled tasks, `config.xml` |
 | `shopware-storefront` | Controllers, pages, Twig blocks, storefront JavaScript |
-| `shopware-administration` | Administration Vue components, modules, overrides |
+| `shopware-administration` | Administration Vue components, modules, overrides, 6.7 Vite build, Meteor components, one plugin for 6.6 and 6.7 |
 | `shopware-cms-elements` | Custom CMS elements and blocks (Erlebniswelten) |
 | `shopware-deployment` | static-plugins, Store as Composer repository, `shopware/conflicts` via Shopware's own repository, partner wildcards |
-| `shopware-versions` | Compatibility matrix, breaking changes, upgrade planning, Vue 2 to Vue 3 admin migration |
+| `shopware-versions` | Compatibility matrix (PHP, DB, Node, search), release cadence and EOL dates, breaking changes up to 6.7, 6.8 preview, Vue 2 to Vue 3 admin migration |
+| `shopware-upgrade` | Field-tested update playbook: preparation, composer and Flex recipes, `plugin:update` gaps, silent theme/storefront regressions, admin Vite builds, deployment and maintenance windows |
+| `shopware-hosting` | Recommended stack, php.ini, security best practices, incident response, Deployment Helper; references for cluster/Redis/cache/queue/S3/staging configuration and PaaS / PaaS Native |
 | `shopware-troubleshooting` | Something does not take effect: Twig overrides, JS plugins, cache, install and upgrade failures, gotchas |
-| `shopware5` | Shopware 5: Enlight, Smarty, hooks, SW5-vs-SW6 |
+| `shopware5` | Shopware 5: Enlight, Smarty, hooks, end of life and safefive, 5.5/5.6 → 5.7.20 update runbook, SW5-vs-SW6 |
 | `shopware-composable-frontends` | Headless frontends |
 | `shopware-ddev` | Shopware-specific DDEV setup (Elasticsearch, Redis, Varnish, Mailpit) |
 | `shopware-utils` | dustin/shopware-utils library (sub-bundles, auto-resources, configuration objects) |
 | `shopware-security-plugin` | Shopware 6 Security Plugin in Composer shops: version matrix, first install, fast updates on security releases, no auto-update, `composer audit` ignores, handling Shopware security notices |
+| `shopware-apps` | App system: plugin-vs-app decision, manifest, registration and signatures, app scripts, webhooks, gateways, payments, Meteor Admin SDK |
+| `shopware-themes` | Themes: `theme.json`, config fields and snippet translations, SCSS variable order, inheritance, assets, build commands |
+| `shopware-checkout` | Cart collectors/processors, line items, tax providers, `AbstractPaymentHandler`, state machine, cart locking, documents v2 |
+| `shopware-flow-rules` | Flow Builder actions and triggers, deferred flow execution, custom Rule Builder conditions and scopes |
+| `shopware-content-seo` | SEO URL routes, sitemap providers, robots.txt events, mail templates, media and stock extension points, agentic files |
+| `shopware-cli` | Official CLI: project create/ci/upgrade/dump/validate/fix, extension build/package/validate, Store upload, CI usage, DDEV integration |
+| `shopware-testing` | PHPUnit setup and core test guidelines, fakes, feature flags in tests, fixture bundle, Acceptance Test Suite on the DDEV Playwright add-on, 6.8 test runs |
+| `shopware-b2b` | B2B Components vs. legacy B2B Suite, Commercial licensing and bundles, feature toggles, Suite → Components migration |
+| `shopware-migration-assistant` | Shopware 5 → 6 Migration Assistant: connections, gateways, premapping, runs and error resolution, delta runs, extending profiles |
 | `vue` | Vue 2 Options API + Vue 3 Composition API, script setup, reactivity, props/emits, slots, Pinia, TypeScript integration, Shopware Admin patterns |
 | `svelte` | Svelte 5 runes ($state, $derived, $effect, $props), TypeScript, mounting in Symfony/Twig apps, lifecycle, transitions, real-world patterns |
 | `typescript` | Type system, generics, utility types, type guards, discriminated unions, decorators (TC39 + legacy), tsconfig, DOM typing, async patterns |
@@ -494,7 +505,7 @@ If you find this useful, please go and star their original repositories first.
 | `content-testing` | Authored for this repo |
 | `tech-colleague-de`, `copywriter-de`, `marketing-copywriter-de` | Authored for this repo — see *Writing Skills* sources below |
 | `seo` | Authored for this repo — see *SEO Skill* sources below |
-| `php`, `symfony`, `symfony-project-setup`, `shopware`, `shopware-dal`, `shopware-services`, `shopware-storefront`, `shopware-administration`, `shopware-cms-elements`, `shopware-deployment`, `shopware-versions`, `shopware-troubleshooting`, `shopware5`, `shopware-composable-frontends`, `shopware-ddev`, `shopware-utils`, `shopware-security-plugin`, `vue`, `svelte`, `typescript`, `csharp`, `aspnet-core`, `ddev`, `playwright`, `mixxx-cpp` | Authored for this repo, distilled from each project's official documentation |
+| `php`, `symfony`, `symfony-project-setup`, `shopware`, `shopware-dal`, `shopware-services`, `shopware-storefront`, `shopware-administration`, `shopware-cms-elements`, `shopware-deployment`, `shopware-versions`, `shopware-troubleshooting`, `shopware5`, `shopware-composable-frontends`, `shopware-ddev`, `shopware-utils`, `shopware-security-plugin`, `shopware-upgrade`, `shopware-hosting`, `shopware-apps`, `shopware-themes`, `shopware-checkout`, `shopware-flow-rules`, `shopware-content-seo`, `shopware-cli`, `shopware-testing`, `shopware-b2b`, `shopware-migration-assistant`, `vue`, `svelte`, `typescript`, `csharp`, `aspnet-core`, `ddev`, `playwright`, `mixxx-cpp` | Authored for this repo, distilled from each project's official documentation |
 
 ### Writing Skills — Research Sources
 

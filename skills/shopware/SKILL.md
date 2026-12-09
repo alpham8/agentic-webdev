@@ -25,7 +25,7 @@ skills are recommendations.
 | Controllers, pages, Twig blocks, storefront JavaScript | `shopware-storefront` |
 | Administration Vue components, modules, overrides | `shopware-administration` |
 | Custom CMS elements and blocks (Erlebniswelten) | `shopware-cms-elements` |
-| Where plugin code lives, Composer path repos, Store as repository | `shopware-deployment` |
+| Where plugin code lives, Composer path repos, Store as repository, `shopware/conflicts` repository | `shopware-deployment` |
 | Version compatibility, breaking changes, upgrade planning, Vue 2 to Vue 3 admin migration | `shopware-versions` |
 | Something does not take effect: Twig overrides, already-written JS plugins that don't run, cache, install and upgrade failures, gotchas | `shopware-troubleshooting` |
 | Headless frontends | `shopware-composable-frontends` |

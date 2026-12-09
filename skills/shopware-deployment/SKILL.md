@@ -1,6 +1,6 @@
 ---
 name: shopware-deployment
-description: Use when deciding where Shopware plugin code lives and how it is installed — custom/static-plugins as a Composer path repository, the Shopware Store as a Composer repository, and partner wildcard test environments. Triggers on composer path repositories, store.shopware.com requires, or project plugin layout questions.
+description: Use when deciding where Shopware plugin code lives and how it is installed — custom/static-plugins as a Composer path repository, the Shopware Store as a Composer repository, and partner wildcard test environments. Also covers the shopware/conflicts metapackage and its shopware.github.io/conflicts Composer repository. Triggers on composer path repositories, store.shopware.com requires, shopware/conflicts, "conflicts with shopware/conflicts" errors, Packagist vs. Shopware repository questions, or project plugin layout questions.
 ---
 
 # Shopware 6 — Plugin Deployment Patterns
@@ -42,6 +42,43 @@ The Shopware Plugin Store can be added as a Composer repository to install Store
 ```
 
 Store plugins are then installed with: `composer require store.shopware.com/pluginname`.
+
+**`shopware/conflicts` via Shopware's own Composer repository (every Shopware 6 project):**
+
+`shopware/conflicts` is a metapackage whose `conflict` section blocks third-party releases that break Shopware
+(e.g. certain `twig/twig`, `symfony/polyfill-php84` or `zircote/swagger-php` releases). `shopware/core` requires an
+**exact** version of it (core 6.7.14.2 → 0.6.2, core 6.7.17.0 → 0.6.4).
+
+Every project must load the package from Shopware's repository, not from Packagist:
+
+```json
+{
+    "repositories": [
+        { "name": "shopware-conflicts", "type": "composer", "url": "https://shopware.github.io/conflicts/" }
+    ],
+    "require": {
+        "shopware/conflicts": "^0.6.2"
+    }
+}
+```
+
+Why (official answer from Shopware AG):
+
+- Shopware **re-tags existing versions** to change the conflict list. Packagist no longer allows re-tagging, so the
+  Packagist copy of a version can be outdated. Only `https://shopware.github.io/conflicts/` serves the current state.
+- The core pins an exact version so Shopware can block a breaking third-party release fast for specific core
+  versions, and raise the conflicts version once the core is compatible to allow that release again.
+
+Consequences:
+
+- Projects from the production template already contain the repository and the root requirement — keep both.
+  Projects without the repository resolve `shopware/conflicts` from Packagist: add the repository (and the root
+  requirement as in the template).
+- The lock file stores the conflict rules it resolved. A re-tagged list only reaches the project with
+  `composer update shopware/conflicts`; `composer install` keeps the locked state.
+- `composer update` failing with "… conflicts with shopware/conflicts" is the package doing its job. Do not work
+  around it (no `replace`, no removing the requirement); stay on the allowed version of the third-party package or
+  update Shopware.
 
 **Shopware Partner wildcard environments:**
 

@@ -101,7 +101,7 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, â
 | `shopware-storefront` | Controllers, pages, Twig blocks, storefront JavaScript |
 | `shopware-administration` | Administration Vue components, modules, overrides |
 | `shopware-cms-elements` | Custom CMS elements and blocks (Erlebniswelten) |
-| `shopware-deployment` | static-plugins, Store as Composer repository, partner wildcards |
+| `shopware-deployment` | static-plugins, Store as Composer repository, `shopware/conflicts` via Shopware's own repository, partner wildcards |
 | `shopware-versions` | Compatibility matrix, breaking changes, upgrade planning, Vue 2 to Vue 3 admin migration |
 | `shopware-troubleshooting` | Something does not take effect: Twig overrides, JS plugins, cache, install and upgrade failures, gotchas |
 | `shopware5` | Shopware 5: Enlight, Smarty, hooks, SW5-vs-SW6 |

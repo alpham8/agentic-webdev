@@ -65,6 +65,8 @@ See the `shopware` skill for the map of Shopware skills.
 | `JSON_OVERLAPS` SQL error on SW 6.6 | MariaDB below 10.11 | Upgrade MariaDB to 10.11+ (snapshot first!) |
 | `APP_SECRET` missing error | `.env` not set up | Copy `.env.dist` → `.env`; `bin/console system:generate-app-secret` |
 | White page / 500 after update | Plugin incompatible with new SW version | Deactivate plugins one by one; check `var/log/` |
+| `composer update` fails: "… conflicts with shopware/conflicts" | A third-party release is blocked for this core version (intended) | Keep the allowed version or update Shopware; never work around it — see `shopware-deployment` |
+| Broken third-party release installed although Shopware blocks it | `shopware/conflicts` resolved from Packagist (stale, no re-tags) | Add the `https://shopware.github.io/conflicts/` repository, then `composer update shopware/conflicts` — see `shopware-deployment` |
 | Build fails: `paths[0] must be of type string` | `bundle:dump` not run before admin build | Run `bin/console bundle:dump` first |
 
 

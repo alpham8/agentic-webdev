@@ -95,7 +95,7 @@
     "security-guidance@claude-plugins-official": true,
     "context7@claude-plugins-official": true,
     "context-mode@context-mode": true,
-    "playwright@claude-plugins-official": true,
+    "playwright@claude-plugins-official": false,
     "example-skills@anthropic-agent-skills": true,
     "claude-mem@thedotmack": true
   },
@@ -136,19 +136,21 @@
       ]
     },
     "playwright-chromium": {
-      "command": "npx",
+      "command": "ddev",
       "args": [
-        "@playwright/mcp@latest",
-        "--browser",
-        "chromium"
+        "exec",
+        "bash",
+        "-c",
+        "cd /var/www/html/${PLAYWRIGHT_TEST_DIR:-test/playwright} && { [ -d node_modules ] || npm ci --silent </dev/null >&2; } && exec npx -y @playwright/mcp@0.0.86 --headless --isolated --browser chromium --executable-path $(ls -d $HOME/.cache/ms-playwright/chromium-*/chrome-linux64/chrome | tail -n 1) --allow-unrestricted-file-access --output-dir .playwright-mcp"
       ]
     },
     "playwright-firefox": {
-      "command": "npx",
+      "command": "ddev",
       "args": [
-        "@playwright/mcp@latest",
-        "--browser",
-        "firefox"
+        "exec",
+        "bash",
+        "-c",
+        "cd /var/www/html/${PLAYWRIGHT_TEST_DIR:-test/playwright} && { [ -d node_modules ] || npm ci --silent </dev/null >&2; } && exec npx -y @playwright/mcp@0.0.86 --headless --isolated --browser firefox --executable-path $(ls -d $HOME/.cache/ms-playwright/firefox-*/firefox/firefox | tail -n 1) --allow-unrestricted-file-access --output-dir .playwright-mcp"
       ]
     },
     "mysql": {

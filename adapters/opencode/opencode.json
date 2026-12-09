@@ -240,11 +240,11 @@
     },
     "playwright-chromium": {
       "type": "local",
-      "command": ["npx", "@playwright/mcp@latest", "--browser", "chromium"]
+      "command": ["ddev", "exec", "bash", "-c", "cd /var/www/html/${PLAYWRIGHT_TEST_DIR:-test/playwright} && { [ -d node_modules ] || npm ci --silent </dev/null >&2; } && exec npx -y @playwright/mcp@0.0.86 --headless --isolated --browser chromium --executable-path $(ls -d $HOME/.cache/ms-playwright/chromium-*/chrome-linux64/chrome | tail -n 1) --allow-unrestricted-file-access --output-dir .playwright-mcp"]
     },
     "playwright-firefox": {
       "type": "local",
-      "command": ["npx", "@playwright/mcp@latest", "--browser", "firefox"]
+      "command": ["ddev", "exec", "bash", "-c", "cd /var/www/html/${PLAYWRIGHT_TEST_DIR:-test/playwright} && { [ -d node_modules ] || npm ci --silent </dev/null >&2; } && exec npx -y @playwright/mcp@0.0.86 --headless --isolated --browser firefox --executable-path $(ls -d $HOME/.cache/ms-playwright/firefox-*/firefox/firefox | tail -n 1) --allow-unrestricted-file-access --output-dir .playwright-mcp"]
     },
     "mysql": {
       "type": "local",

@@ -1,11 +1,16 @@
 ---
 name: shopware-ddev
-description: Use when running Shopware 6 console commands, building assets, managing plugins/themes, or working with the database in a DDEV environment. Quick reference for all important ddev and Shopware CLI commands.
+description: Use when running Shopware 6 console commands, building admin or storefront assets, running watchers, managing plugins/themes, caches, scheduled tasks or the database in a DDEV environment. Quick reference for ddev plus bin/console commands, watcher ports and DDEV-specific pitfalls.
 ---
 
 # Shopware 6 + DDEV Command Reference
 
 > **Related skills:** `shopware` (plugin architecture, DAL, events) · `shopware-utils` (sub-bundles, auto-resources) · `ddev` (DDEV config, PHP/Node/DB version changes, port setup, Dockerfile)
+
+> **DDEV vs. official tooling:** Shopware's docs call DDEV "community-maintained"; the official local setup is
+> `shopware-cli project create` / `shopware-cli project dev` (Docker). In this repository DDEV stays the default. Run
+> `shopware-cli` inside DDEV via `.ddev/web-build/Dockerfile.shopware-cli` — see `shopware-cli`. Browser tests:
+> `playwright` / `shopware-testing`.
 
 All commands run inside the DDEV container. Prefix with `ddev exec` or use `ddev ssh` for interactive use.
 
@@ -62,21 +67,27 @@ ddev exec bin/build-storefront.sh
 ## Administration
 
 ```bash
-# Dump plugin/bundle configuration (required before building)
-ddev exec bin/console bundle:dump
+# Full admin build (6.6 and 6.7): bundle:dump, npm ci per extension, build, assets:install
+ddev exec bin/build-administration.sh
 
-# Build admin assets (required after JS/Twig changes in administration)
-# Note: bin/build-administration.sh does NOT exist in SW 6.6+
-ddev exec bash -c "cd /var/www/html/src/Administration/Resources/app/administration && PROJECT_ROOT=/var/www/html npm run build"
+# Only plugin/app admin code, skip the core build (much faster)
+ddev exec env SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 bin/build-administration.sh
 ```
 
-> **Pitfall:** `bin/build-administration.sh` was removed in newer Shopware versions. Always use the `npm run build` approach above. Without `bundle:dump` first, the build fails with a `paths[0] must be of type string` error because the plugin map is missing.
+> `bin/build-administration.sh` and `bin/watch-administration.sh` come from the Symfony Flex recipe and exist in 6.6
+> **and** 6.7. If a project lacks them, run `composer recipes:install shopware/administration --force` and review the
+> diff. Without `bundle:dump` the build fails ("var/plugins.json could not be found" / "paths[0] must be of type
+> string"). 6.7 builds with Vite — details in `shopware-administration`.
 
 ---
 
 ## Asset Watching (HMR / Dev Server)
 
-The Shopware storefront watcher runs a webpack dev server inside the container. DDEV must expose the port so the browser can reach it.
+In a project (production template) the storefront watcher is `bin/watch-storefront.sh` or
+`shopware-cli project storefront-watch` — webpack hot proxy on port 9998 (assets 9999, `STOREFRONT_PROXY_PORT` /
+`STOREFRONT_ASSETS_PORT`). Since 6.7.11 core also offers a Vite-based `composer run storefront:dev-server` (port 5175,
+`STOREFRONT_VITE_PORT`) that serves theme JS/SCSS without the proxy; the docs describe both, so check which one your
+project's scripts call. DDEV must expose the port so the browser can reach it.
 
 ### 1. Expose ports in `.ddev/config.yaml`
 
@@ -102,21 +113,33 @@ Shopware automatically injects the hot-reload script when `APP_ENV=dev` and the 
 
 ### Administration watcher
 
-The admin watcher uses port 8080 by default:
+| Shopware | Ports |
+|---|---|
+| 6.6 (webpack) | 8080 |
+| 6.7 (Vite) | core `ADMIN_PORT` (default **5173**), each plugin with admin code one more port (5174, 5175, …) |
 
 ```yaml
-# additional entry in web_extra_exposed_ports:
-  - name: admin-watch
-    container_port: 8080
-    http_port: 8079
-    https_port: 8080
+# 6.7: one entry per Vite server (core + plugins with admin code)
+  - name: admin-vite
+    container_port: 5173
+    http_port: 5172
+    https_port: 5173
+  - name: admin-vite-plugin-1
+    container_port: 5174
+    http_port: 5176
+    https_port: 5174
 ```
 
 ```bash
 ddev exec bin/watch-administration.sh
 ```
 
-Admin HMR URL: `https://<project>.ddev.site:8080`
+Admin HMR URL (6.7): `https://<project>.ddev.site:5173`. The watch script binds to `HOST` (default `localhost`) and
+the per-plugin Vite servers default to `127.0.0.1` — behind the DDEV router that means 502. Start with
+`HOST=0.0.0.0` and, if a plugin server still answers 502, check its bind address in
+`vendor/shopware/administration/Resources/app/administration/build/` for your version (not verified across 6.7.x). The 6.7 storefront Vite dev server for the new component
+build (`composer storefront:dev-server`) uses port 5175 (`STOREFRONT_VITE_PORT`) — pick another `ADMIN_PORT` range or
+plugin port if both run.
 
 ### Notes
 
@@ -130,10 +153,11 @@ Admin HMR URL: `https://<project>.ddev.site:8080`
 ## Cache
 
 ```bash
-ddev exec bin/console cache:clear
+ddev exec bin/console cache:clear              # object caches only (not the HTTP cache since 6.7)
+ddev exec bin/console cache:clear:http         # HTTP cache / reverse proxy (6.6.10+)
+ddev exec bin/console cache:clear:all          # everything (6.6.8+)
+ddev exec bin/console cache:clear:delayed      # flush pending delayed invalidations (6.7)
 ddev exec bin/console cache:warmup
-ddev exec bin/console cache:pool:clear cache.http          # HTTP cache only
-ddev exec bin/console cache:pool:clear cache.object        # Object cache only
 ```
 
 ---
@@ -141,7 +165,7 @@ ddev exec bin/console cache:pool:clear cache.object        # Object cache only
 ## Database & Migrations
 
 ```bash
-# Run pending migrations
+# Run pending core migrations (plugin migrations run via plugin:install / plugin:update)
 ddev exec bin/console database:migrate --all
 
 # Create new migration for a plugin
@@ -150,8 +174,8 @@ ddev exec bin/console database:create-migration --plugin PluginName --name Migra
 # Create new migration for an AdditionalBundle (dustin/shopware-utils)
 ddev exec bin/console database:create-migration --bundle BundleName --name MigrationName
 
-# Show migration status
-ddev exec bin/console database:migrate-destructive --all   # run destructive migrations
+# Run destructive migrations (never run by plugin install/update)
+ddev exec bin/console database:migrate-destructive --all
 ```
 
 ---
@@ -159,9 +183,11 @@ ddev exec bin/console database:migrate-destructive --all   # run destructive mig
 ## Scheduled Tasks
 
 ```bash
-ddev exec bin/console scheduled-task:run          # run all due tasks once
-ddev exec bin/console scheduled-task:list         # list tasks and their status
-ddev exec bin/console messenger:consume           # process async message queue
+ddev exec bin/console scheduled-task:list                     # tasks and their status
+ddev exec bin/console scheduled-task:run --no-wait             # dispatch due tasks once (without --no-wait it loops)
+ddev exec bin/console messenger:consume async low_priority -vv  # execute dispatched messages
+ddev exec bin/console scheduled-task:run-single <task.name>    # run one task directly
+ddev exec bin/console scheduled-task:register                  # register tasks of a new/updated plugin
 ```
 
 ---
@@ -169,8 +195,8 @@ ddev exec bin/console messenger:consume           # process async message queue
 ## Search & Indexing
 
 ```bash
-ddev exec bin/console es:index                    # reindex Elasticsearch
-ddev exec bin/console dal:refresh:index           # refresh DAL search indexes
+ddev exec bin/console es:index                    # reindex OpenSearch/Elasticsearch
+ddev exec bin/console dal:refresh:index           # rebuild DAL indexes (--use-queue for large shops)
 ```
 
 ---
@@ -178,8 +204,8 @@ ddev exec bin/console dal:refresh:index           # refresh DAL search indexes
 ## Import / Export
 
 ```bash
-ddev exec bin/console import:entity products      # Shopware native import
-ddev exec bin/console export:entity products
+ddev exec bin/console import:entity --help        # CSV import with an import/export profile (there is no export command)
+# Production data locally: shopware-cli project dump --anonymize (see shopware-cli)
 ```
 
 ---
@@ -193,8 +219,8 @@ ddev exec bin/console user:create --admin --firstName="Max" --lastName="Muster" 
 # List sales channels
 ddev exec bin/console sales-channel:list
 
-# Generate storefront URL
-ddev exec bin/console sales-channel:update-domain localhost
+# Point all sales channel domains to the DDEV host (replaces the host, keeps the port)
+ddev exec bin/console sales-channel:update:domain <project>.ddev.site
 ```
 
 ---
@@ -226,18 +252,20 @@ ddev exec php -i | grep memory_limit               # check PHP settings
 
 ## Running PHPUnit Tests
 
-When running unit tests inside DDEV, `DATABASE_URL` using `localhost` resolves to a Unix socket (which doesn't exist). Prefix tests with the TCP address:
+When running tests inside DDEV, `DATABASE_URL` using `localhost` resolves to a Unix socket (which doesn't exist). Set the TCP address **inside** the container — a host-side prefix is not forwarded by `ddev exec`:
 
 ```bash
-DATABASE_URL='mysql://db:db@db:3306/db' ddev exec vendor/bin/phpunit tests/unit/...
+ddev exec env DATABASE_URL='mysql://db:db@db:3306/db' vendor/bin/phpunit tests/unit/...
 ```
+
+Test setup in general: `shopware-testing`.
 
 ---
 
 ## Full Reset (when things break)
 
 ```bash
-ddev exec bin/console cache:clear
+ddev exec bin/console cache:clear:all
 ddev exec bin/console plugin:refresh
 ddev exec bin/console plugin:update PluginName
 ddev exec bin/console theme:compile

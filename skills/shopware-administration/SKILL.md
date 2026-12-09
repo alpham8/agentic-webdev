@@ -1,11 +1,107 @@
 ---
 name: shopware-administration
-description: Use when extending the Shopware 6 Administration — Vue components, module registration, twig-based component overrides, and data handling via the admin repository factory. Triggers on Shopware.Component.register, Module.register, sw-admin overrides, or admin criteria building.
+description: Use when extending or building the Shopware 6 Administration — Vue components, module registration, twig-based component overrides, Single File Components with sw-block (6.7.16+), the Meteor Admin SDK, data handling via the admin repository factory, and the 6.7 Vite admin build (plugin builds, watcher ports, webpack-to-Vite migration, Meteor mt-* components, one plugin for 6.6 and 6.7, extension package). Triggers on @shopware-ag/meteor-admin-sdk, *.override.vue, Shopware.Component.register, Module.register, sw-admin overrides, admin criteria building, vite.config.mts, .vite/entrypoints.json, build-administration.sh, plugin admin code not loading after a 6.7 update.
 ---
 
 # Shopware 6 — Administration (Vue.js)
 
 See the `vue` skill for Vue itself and the `shopware` skill for the map of Shopware skills.
+
+## Admin Build in 6.7: Vite
+
+Shopware 6.7 builds the administration — core and every plugin — with **Vite**; webpack is gone from the admin.
+Source: <https://developer.shopware.com/docs/guides/upgrades-migrations/administration/vite.html>.
+
+**How plugins are found and built**
+
+1. `bin/console bundle:dump` writes `var/plugins.json` (build fails with "Try bin/console bundle:dump" otherwise).
+2. Every plugin with `src/Resources/app/administration/src/main.js|ts` is built separately by `vite.build()`.
+3. Output: `src/Resources/public/administration/assets/[name]-[hash].js` plus
+   `src/Resources/public/administration/.vite/manifest.json` and `.vite/entrypoints.json`, served under
+   `/bundles/<plugin>/administration/`.
+4. `bin/console assets:install` copies them to `public/bundles/`.
+
+**6.7 loads plugin admin code only from `.vite/entrypoints.json`.** There is no webpack compatibility mode: a plugin
+that still ships a 6.6 webpack build (`public/administration/js/<plugin>.js`) is simply not loaded — no error in the
+UI. `bin/console system:check` reports it via the administration readiness check.
+
+| Task | Command |
+|---|---|
+| Full admin build (project) | `bin/build-administration.sh` (bundle:dump, feature:dump, npm ci per extension, build, assets:install) |
+| Only extensions, skip core build | `SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 bin/build-administration.sh` |
+| Skip one extension | `SKIP_<TECHNICAL_NAME>=1` (uppercase, `-` → `_`) |
+| Dev server with HMR | `bin/watch-administration.sh` — core on **`ADMIN_PORT` (default 5173)**, each plugin its own Vite server on the next free ports (5174, …) |
+| Production sourcemaps | `GENERATE_SOURCEMAPS=true` |
+| Build plugin assets only | `shopware-cli extension build <path>` |
+| Store plugin ZIP | `shopware-cli extension package <path>` (adds `checksum.json`; `extension zip` is a deprecated alias) |
+
+- HMR works for `*.vue` single-file components only, not for Twig-template components.
+- `*.override.vue` files register as component overrides automatically.
+- `import { ref } from 'vue'` is rewritten to `Shopware.Vue`; do not bundle your own Vue.
+- `DISABLE_ADMIN_COMPILATION_TYPECHECK` was a webpack option and has no effect in 6.7.
+- The 6.6 webpack watcher port **8080 no longer exists**.
+
+**Migrating a plugin from webpack**
+
+- No custom `build/webpack.config.js`: nothing to change, just rebuild against 6.7.
+- Custom webpack config: delete it and create `src/Resources/app/administration/src/vite.config.mts` with
+  `defineConfig` from `vite`; swap webpack loaders/plugins for Vite equivalents in the plugin's `package.json`.
+- Admin entries must be **source code**. Importing a prebuilt bundle (e.g. `../public/administration/js/x.js`) fails
+  with "Could not resolve …".
+- Gitignore `src/Resources/app/administration/src/.vite` and (for source repos) `src/Resources/public/`.
+
+**One plugin for 6.6 and 6.7**
+
+- Shopware's recommendation: a **separate plugin release for 6.7** whenever the admin is extended.
+- `shopware-cli` builds against the **lowest** Shopware version of the `shopware/core` constraint — a
+  `~6.6 || ~6.7` constraint yields a webpack build that 6.7 ignores. Override with
+  `build.shopwareVersionConstraint` in `.config/shopware-extension.yml`.
+- Single ZIP for both: `build.zip.assets.enable_es_build_for_admin: true` emits both the unhashed 6.6 files and the
+  hashed 6.7 files with `.vite/` manifests (esbuild builds standalone — Shopware imports must not be bundled).
+
+**Meteor components (6.7)**
+
+`sw-*` base components are replaced by Meteor (`mt-button`, `mt-text-field`, `mt-card`, `mt-icon`, `mt-select`,
+`mt-switch`, `mt-checkbox`, `mt-number-field`, `mt-loader`, `mt-tabs`, `mt-datepicker`, `mt-tooltip`, …) with standard
+`v-model`. For code running on 6.6 and 6.7, keep `sw-*` with the `deprecated` prop (`<sw-button deprecated>`).
+Codemod in a dev checkout: `composer run admin:code-mods -- --plugin-name <plugin> --fix -v 6.7`.
+
+**Vite in CI:** the admin build needs PHP, Composer and `vendor/shopware/administration` — in a Node-only image it
+finishes green without building anything. Admin Jest tests need one admin build first (Meteor library path).
+
+**Next: 6.8 uses Vite 8 (Rolldown).** Per `UPGRADE-6.8.md` in the core repository (not in the developer docs): test
+with `ADMIN_VITE_8=1 composer watch:admin`; fix extglob `import.meta.glob` patterns with
+`bin/console administration:upgrade-extensions -- --only=<Plugin> --target=6.8 --write`.
+
+## Which Admin Extension Technique?
+
+| Technique | Use for | Stability |
+|---|---|---|
+| **Meteor Admin SDK** (`@shopware-ag/meteor-admin-sdk`) | notifications, context, data access, modules, action buttons, CMS elements — identical API for plugins and apps | stable, upgrade-safe — prefer where it covers the need |
+| Single File Components + `sw-block` (6.7.16+) | overriding core components with `.vue` files | experimental until 6.9 (maybe stable in 6.8) |
+| `Shopware.Component.override()` / `extend()` + TwigJS blocks | everything else | breaks more easily across majors |
+
+**Meteor Admin SDK** (<https://developer.shopware.com/docs/guides/plugins/apps/administration/meteor-admin-sdk.html>):
+
+```javascript
+import { notification, data, location } from '@shopware-ag/meteor-admin-sdk';
+
+if (location.is(location.MAIN_HIDDEN)) {
+    // register extensions (modules, action buttons, CMS elements)
+}
+
+await notification.dispatch({ title: 'Saved', message: 'Settings stored' });
+const value = await data.get({ id: dataId, selectors: ['config.title.value'] });   // dataId from the location/CMS context
+```
+
+**Single File Components (6.7.16+, experimental):** `<script setup>` `.vue` files; a file named
+`<component>.override.vue` overrides a core component, extension points are native `<sw-block name|extends>` with
+`<sw-block-parent />` instead of TwigJS blocks; composables (`useSwPreviousState()`, `swDefineOverride()`,
+`useCmsElement()`, …) replace mixins. No test support yet. Docs:
+<https://developer.shopware.com/docs/guides/plugins/plugins/administration/single-file-components/>.
+
+**HTTP client:** 6.7 ships Axios 0.x and 1.x behind a Shopware facade; repositories always use Axios 1.x, direct
+requests choose via `useAxiosV1`. Use `AbortController` instead of `CancelToken`; 6.8 is Axios 1.x only.
 
 ### Administration (Vue.js)
 

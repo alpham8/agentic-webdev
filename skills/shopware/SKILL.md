@@ -20,16 +20,27 @@ skills are recommendations.
 
 | Task | Skill |
 |------|-------|
-| Entities, criteria, associations, custom fields | `shopware-dal` |
-| Event subscribers, service registration and decoration, Store API routes, scheduled tasks, `config.xml` | `shopware-services` |
-| Controllers, pages, Twig blocks, storefront JavaScript | `shopware-storefront` |
-| Administration Vue components, modules, overrides | `shopware-administration` |
+| Entities (incl. attribute entities), criteria, associations, custom fields, migrations | `shopware-dal` |
+| Services (`services.php`), extension events, decoration, Store API routes, events, message queue, scheduled tasks, `config.xml`, lifecycle | `shopware-services` |
+| Controllers, pages, Twig blocks, storefront JavaScript, HTTP cache, cookies, storefront components | `shopware-storefront` |
+| Themes: `theme.json`, theme config, SCSS variables, inheritance, assets | `shopware-themes` |
+| Apps: manifest, app scripts, webhooks, gateways, plugin vs. app decision | `shopware-apps` |
+| Cart collectors/processors, payment handlers, state machine, documents | `shopware-checkout` |
+| Flow Builder actions/triggers, Rule Builder conditions | `shopware-flow-rules` |
+| SEO URLs, sitemap, robots.txt, mail templates, media, stock | `shopware-content-seo` |
+| Administration Vue components, modules, overrides, 6.7 Vite build, Meteor components | `shopware-administration` |
 | Custom CMS elements and blocks (Erlebniswelten) | `shopware-cms-elements` |
 | Where plugin code lives, Composer path repos, Store as repository, `shopware/conflicts` repository | `shopware-deployment` |
-| Version compatibility, breaking changes, upgrade planning, Vue 2 to Vue 3 admin migration | `shopware-versions` |
+| `shopware-cli`: project create/dev/ci/upgrade/dump/validate, extension build/package/validate | `shopware-cli` |
+| PHPUnit, Jest, acceptance tests (Playwright), fixtures, 6.8 test runs | `shopware-testing` |
+| Version compatibility, support/EOL dates, breaking changes, 6.8 preview, Vue 2 to Vue 3 admin migration | `shopware-versions` |
+| Performing an update: checklist, composer, plugin updates, storefront regressions, deployment | `shopware-upgrade` |
+| Server stack, php.ini, security hardening, incident response, Deployment Helper, cluster/Redis/cache/queue config, PaaS | `shopware-hosting` |
+| B2B Components, Commercial plugin, B2B Suite migration | `shopware-b2b` |
+| Migrating Shopware 5 → 6 (Migration Assistant) | `shopware-migration-assistant` |
 | Something does not take effect: Twig overrides, already-written JS plugins that don't run, cache, install and upgrade failures, gotchas | `shopware-troubleshooting` |
 | Headless frontends | `shopware-composable-frontends` |
-| Anything Shopware 5 | `shopware5` |
+| Anything Shopware 5, incl. end of life, safefive, 5.7 updates | `shopware5` |
 | DDEV commands for Shopware | `shopware-ddev` |
 | `dustin/shopware-utils` library | `shopware-utils` |
 | Security Plugin (SwagPlatformSecurity): install, update on security releases, advisories | `shopware-security-plugin` |
@@ -71,12 +82,16 @@ Shopware 5 (Enlight/Symfony 3, Smarty, ExtJS backend) and Shopware 6 (Symfony 4+
 
 | Capability | Plugin | App |
 |---|---|---|
-| Modify database structure | Yes | No |
-| Run in Cloud shops | No | Yes |
-| Add custom logic/routes/commands | Yes | Partial (external only) |
-| Full Storefront/Admin control | Yes | Yes |
+| Runs in Shopware SaaS/Cloud | No | Yes |
+| Database schema changes, migrations | Yes | No (custom entities `ce_*` only) |
+| Symfony services, decoration, subscribers, routes, CLI commands, scheduled tasks | Yes | No |
+| Logic inside Shopware | PHP | Sandboxed app scripts (cart, data loading, custom endpoints) |
+| Storefront Twig/SCSS/JS, themes | Yes | Yes |
+| Administration | Component overrides, Vue code | Modules (iframe), action buttons, Meteor Admin SDK — no component overrides |
+| Payments, shipping, tax, flows, rules, webhooks | Yes | Yes (via HTTP / app scripts) |
 
-Plugins are Symfony bundles with full system access. Apps are HTTP-API-based and run externally.
+Plugins are Symfony bundles with full system access, self-hosted only. Apps are manifest-based; a backend is optional
+(webhooks, gateways). Details and decision guide: `shopware-apps`.
 
 ### Plugin Structure
 
@@ -89,7 +104,8 @@ custom/plugins/SwagExample/
 │   ├── Subscriber/
 │   └── Resources/
 │       ├── config/
-│       │   ├── services.xml     # (or services.php)
+│       │   ├── services.php     # DI (XML deprecated in 6.7, removed in 6.8)
+│       │   ├── routes.php       # route imports
 │       │   ├── config.xml       # Plugin config form
 │       │   └── plugin.png       # 128×128 plugin icon
 │       ├── views/storefront/    # Twig overrides

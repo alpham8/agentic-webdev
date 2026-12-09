@@ -32,6 +32,7 @@ skills are recommendations.
 | Anything Shopware 5 | `shopware5` |
 | DDEV commands for Shopware | `shopware-ddev` |
 | `dustin/shopware-utils` library | `shopware-utils` |
+| Security Plugin (SwagPlatformSecurity): install, update on security releases, advisories | `shopware-security-plugin` |
 
 ## Related Skills
 

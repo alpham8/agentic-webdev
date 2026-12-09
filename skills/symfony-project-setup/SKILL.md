@@ -794,7 +794,7 @@ All Symfony projects follow the same deployment pattern: local pre-flight checks
    └── lint:container
 2. Asset Build + Verification
 3. Composer install --no-dev (local, inside DDEV)
-4. rsync to production server
+4. rsync an allowlist of runtime paths to the server
 5. Remote: cache:clear (triggers CacheWarmers)
 6. Remote: doctrine:migrations:migrate
 7. Remote: messenger:stop-workers (if applicable)
@@ -851,24 +851,43 @@ ddev exec composer install --no-dev --classmap-authoritative --no-scripts --no-i
 
 echo "📦 Composer-Dependencies (ohne Dev) lokal installiert."
 
-# ── Rsync ────────────────────────────────────────────────────────
+# ── Rsync (allowlist) ────────────────────────────────────────────
+# Only runtime files reach the server; everything else stays local by default.
+# First matching rule wins. Paths outside the allowlist are never touched on the server,
+# not even by --delete (.env.local, var/, uploads stay safe).
+RSYNC_FILTER=(
+    # project-specific rules go first (see "Finding Project-Specific Runtime Paths")
+    --exclude=".gitignore"
+    --exclude="CLAUDE.md"
+    --exclude="AGENTS.md"
+    --exclude="/config/secrets/dev/"
+    --exclude="/config/secrets/test/"
+    --exclude="/config/services_test.yaml"
+    --exclude="/src/DataFixtures/"
+    --exclude="/templates/assets/"
+    --exclude="/bin/phpunit"
+    --include="/bin/***"
+    --include="/config/***"
+    --include="/migrations/***"
+    --include="/public/***"
+    --include="/src/***"
+    --include="/templates/***"
+    --include="/translations/***"
+    --include="/vendor/***"
+    --include="/composer.json"
+    --include="/composer.lock"
+    --include="/symfony.lock"
+    --include="/LICENSE"
+    --include="/.editorconfig"
+    --include="/.env"
+    --exclude="*"
+)
+
 # --chown sets ownership on the remote side (requires rsync 3.1+).
-# --delete removes files on remote that no longer exist locally.
+# --delete removes files inside the allowlist that no longer exist locally.
 rsync -av -zz --delete --stats \
     --chown="$OWNER_USER:$OWNER_GROUP" \
-    --exclude=".ddev" --exclude=".idea" --exclude="/var/" \
-    --exclude=".env" --exclude=".env.*" --exclude="node_modules" \
-    --exclude=".git" --exclude=".gitignore" --exclude=".editorconfig" \
-    --exclude=".claude" --exclude=".ralph" --exclude=".ralphrc" \
-    --exclude="CLAUDE.md" --exclude="code-conventions.md" \
-    --exclude="templates/assets/node" --exclude="templates/assets/ts" \
-    --exclude="templates/assets/js" --exclude="templates/assets/scss" \
-    --exclude="vite.config.js" --exclude="tsconfig.json" \
-    --exclude="package.json" --exclude="package-lock.json" \
-    --exclude="deploy-prod.sh" --exclude="deploy-stage.sh" \
-    --exclude="phpunit.xml.dist" --exclude="tests/" --exclude="e2e/" \
-    --exclude="playwright.config.*" \
-    --exclude=".htmlvalidate.json" \
+    "${RSYNC_FILTER[@]}" \
     /path/to/project/ "$SERVER:$TARGET_DIR"
 
 echo "✅ Dateien erfolgreich synchronisiert (Owner: $OWNER_USER:$OWNER_GROUP)."
@@ -905,25 +924,79 @@ echo "🎉 Deployment erfolgreich abgeschlossen."
 | Asset verification loop | Catches silent build failures (empty CSS/JS) |
 | Composer `--no-dev` locally | rsync sends a clean `vendor/` without dev packages — no composer needed on server |
 | `--chown` in rsync | Sets ownership atomically during transfer — no separate `chown -R` ssh call needed |
-| `--delete` in rsync | Removes orphaned files on remote (clean deploys) |
+| Allowlist instead of excludes | An exclude list leaks every new local file: AI tool dirs (`.superpowers`, `.playwright-mcp`), test reports, notes, even `.git` and dev secrets. An allowlist ships only what runs |
+| `--delete` in rsync | Removes orphaned files inside the allowlist; paths outside it are protected on the server |
 | `cache:clear` via `sudo -u nginx` | Web server user must own the generated cache files |
 | Restore dev deps at end | Local dev environment stays functional after deploy |
 
-### Rsync Excludes (Standard Set)
+### Rsync Allowlist (Standard Set)
 
-These excludes apply to all projects. Add project-specific excludes as needed.
+| Shipped | Why |
+|---------|-----|
+| `bin/` (without `bin/phpunit`) | `bin/console` plus helper scripts the app calls at runtime (e.g. via Symfony Process) |
+| `config/`, `src/`, `templates/`, `translations/`, `migrations/` | Application code; migrations run on the server |
+| `public/` | Front controller and built assets (`npm run build` runs before rsync) |
+| `vendor/` | Installed locally with `--no-dev` right before rsync |
+| `composer.json` | Required: `Kernel::getProjectDir()` locates the project root by it |
+| `composer.lock`, `symfony.lock`, `LICENSE`, `.editorconfig` | Document the deployed state |
+| `.env` | Committed defaults only. Real values live in `.env.local` on the server. Omit this line when the server keeps its own `.env` |
 
-| Category | Excludes |
-|----------|----------|
-| Dev environment | `.ddev`, `.idea`, `node_modules` |
-| Git / editor | `.git`, `.gitignore`, `.editorconfig` |
-| AI tooling | `.claude`, `.ralph`, `.ralphrc`, `CLAUDE.md` |
-| Secrets | `.env`, `.env.*` |
-| Source files | `templates/assets/ts`, `templates/assets/scss`, `templates/assets/js`, `templates/assets/node` |
-| Build config | `vite.config.js`, `tsconfig.json`, `package.json`, `package-lock.json` |
-| Test infra | `tests/`, `e2e/`, `phpunit.xml.dist`, `playwright.config.*`, `.htmlvalidate.json` |
-| Deploy scripts | `deploy-prod.sh`, `deploy-stage.sh` |
-| Runtime dirs | `/var/` (logs, cache — rebuilt on remote via `cache:clear`) |
+Never shipped, even inside allowlisted dirs: `.gitignore`, `CLAUDE.md`/`AGENTS.md`, dev/test secrets vaults, `config/services_test.yaml`, `src/DataFixtures/`, `templates/assets/` (sources, the build copies what runs into `public/`).
+
+Rule syntax: a leading `/` anchors to the project root, `***` matches a directory and everything below it, and the first matching rule wins. Project-specific rules therefore go **before** the standard set.
+
+### Finding Project-Specific Runtime Paths
+
+Before switching a project to the allowlist, search for everything the app reads outside the standard set:
+
+```bash
+# PHP: paths built from the project dir
+grep -rnE "project_?[dD]ir['\"]?\s*\.\s*['\"]/|%kernel\.project_dir%/" src config
+# Twig: templates that inline files from templates/assets (source/include/embed)
+grep -rnoE "(source|include|embed)\(\s*['\"]assets/[^'\"]+" templates src
+# Twig namespaces pointing into non-standard dirs
+grep -n -A4 'paths:' config/packages/twig.yaml
+# Scripts the app executes at runtime
+grep -rn "bin/" src --include=*.php
+```
+
+Typical results and their rules (place them first):
+
+| Found | Rule |
+|-------|------|
+| Data files outside the standard dirs (GeoIP DB, content markdown) | `--include="/geo/***"` |
+| Files read from `templates/assets/<dir>/` (audio, inline SVG icons) | `--include="/templates/"`, `--include="/templates/assets/"`, `--include="/templates/assets/<dir>/***"`, `--exclude="/templates/assets/*"` |
+| Server-generated files inside `public/` (warmer caches, uploads) | `--exclude="/public/blog-cache/"` (protects them from `--delete`) |
+| Media synced separately | Nothing: paths outside the allowlist are left alone |
+
+### Verifying an Allowlist
+
+Compare what the old and new filter would send before the first real deploy. It runs locally, nothing touches the server:
+
+```bash
+rsync -an --out-format='%n' "${RSYNC_FILTER[@]}" ./ /tmp/empty-target/ | grep -v '/$' | sort > new.txt
+comm -23 old.txt new.txt   # every line here must be a file the server never needs
+```
+
+Review each removed file under `bin/`, `config/`, `src/`, `templates/`. That is where runtime dependencies hide.
+
+### Cleaning Up a Server After Switching
+
+rsync never deletes paths that are outside the allowlist, so files uploaded by an old exclude list stay on the server. List them with a dry run (`-n` is mandatory):
+
+```bash
+rsync -an --itemize-changes --delete --delete-excluded "${RSYNC_FILTER[@]}" ./ "$SERVER:$TARGET_DIR" \
+    | sed -n 's/^\*deleting  *//p'
+```
+
+The output also contains legitimate server data. **Never delete** `var/`, `.env*` files, `storage/`/uploads, or anything in `public/` and `vendor/` (the next deploy cleans those). Before removing deploy helper dirs (`systemd/`, `fail2ban/`, `deploy/`), check that nothing in `/etc` symlinks into them. Delete as the web server user (`sudo -u nginx rm -rf -- <paths>`), then smoke test.
+
+### Smoke Test After Deploy or Cleanup
+
+- Record status and final URL of each site **before** the change, compare after. The homepage alone is not enough: a missing Twig `source()` file only fails on the pages that render it.
+- Crawl internal links of the main pages, any 4xx/5xx is a failure.
+- On the server: `sudo -u nginx php bin/console about` exits 0, `systemctl --failed` is empty, project timers report `Result=success`.
+- Symfony errors in prod often land in the PHP-FPM log (`/var/log/php-fpm.log`), not in `var/log/`.
 
 ### Project-Specific Variations
 
@@ -931,8 +1004,8 @@ When adapting the template, common variations include:
 
 - **No database**: Comment out the `doctrine:migrations:migrate` step
 - **Messenger workers**: Uncomment `messenger:stop-workers` to signal graceful restart
-- **CacheWarmers**: Projects with `CacheWarmerInterface` implementations (e.g. blog HTML cache) get their caches rebuilt automatically during `cache:clear`
-- **Extra excludes**: Add project-specific entries (e.g. `public/blog-cache` for filesystem caches rebuilt by warmers)
+- **CacheWarmers**: Projects with `CacheWarmerInterface` implementations (e.g. blog HTML cache) get their caches rebuilt automatically during `cache:clear`. Protect their output dir with an exclude rule
+- **Stage/test scripts**: Keep the filter list identical across `deploy-*.sh`
 
 ---
 
@@ -1026,5 +1099,5 @@ class ContactType extends AbstractType
 - [ ] Altcha CAPTCHA: constraint, validator, form type, widget template, challenge route
 - [ ] `phpunit.xml.dist` + `tests/bootstrap.php`
 - [ ] Custom `ErrorController` with error templates
-- [ ] `deploy-prod.sh` with pre-deploy gates, asset build+verify, composer `--no-dev`, rsync, remote cache:clear + migrations, dev restore
+- [ ] `deploy-prod.sh` with pre-deploy gates, asset build+verify, composer `--no-dev`, rsync allowlist (project runtime paths checked), remote cache:clear + migrations, dev restore
 - [ ] First commit: `.gitignore` includes `.env.local`, `var/`, `vendor/`, `node_modules/`, `public/assets/js/`

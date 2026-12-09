@@ -116,6 +116,10 @@ Hook types: `before`, `after`, `replace` (`replace` calls `executeParent()` to c
   - Compatibility releases on <https://github.com/safefive/shopware> (`v5.7.20-safefiveN`, PHP up to 8.3 allowed by
     the fork's `composer.json`).
   - <https://safefive.de/>, FAQ <https://safefive.de/faq/>.
+- **Developer documentation:** the original Shopware 5 devdocs (developer guides, events, hooks, REST API, themes,
+  sysadmin guides) are mirrored unchanged by safefive at <https://devdocs.safefive.de/>. The content is the legacy
+  5.6-era state (e.g. "PHP 7.2.0 or higher, MySQL 5.7" in the system requirements) — it contains nothing about
+  5.7.20, PHP 8.x or safefive releases. Use it for APIs and concepts; take version facts from this skill.
 - Options for an SW5 shop: stay on 5.7.20 + PHP 8.2 with distribution backports, **safefive**, or migrate to
   Shopware 6 — a new Shopware 6 project whose data is moved with the Migration Assistant (see
   `shopware-migration-assistant`; `shopware-upgrade` covers SW6 updates only).

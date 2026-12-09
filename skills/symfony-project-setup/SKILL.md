@@ -11,7 +11,8 @@ description: Use when creating a new Symfony project, scaffolding a Symfony appl
 |------|-------|
 | Symfony framework components reference | `symfony` |
 | Svelte 5 + TypeScript components (frontend) | `svelte` |
-| DDEV configuration and commands | `ddev-development` |
+| DDEV configuration and commands | `ddev` |
+| E2E tests with Playwright (DDEV add-on) | `playwright` |
 
 ---
 

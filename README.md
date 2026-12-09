@@ -113,7 +113,8 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 | `typescript` | Type system, generics, utility types, type guards, discriminated unions, decorators (TC39 + legacy), tsconfig, DOM typing, async patterns |
 | `csharp` | Modern C# 12/13, records, pattern matching, nullable refs, LINQ, async/await, sealed classes, primary constructors |
 | `aspnet-core` | ASP.NET Core 9 Minimal APIs, DI, middleware, EF Core, SignalR, JWT auth, caching, MassTransit, rate limiting, Docker |
-| `ddev-development` | DDEV commands, config reference, PHP/Node/DB version switching, port exposure |
+| `ddev` | DDEV as the runtime for every project (also non-web: Node CLI, Python, test repos): commands, full `config.yaml` reference, generic webserver, persistence rules, web-build Dockerfiles, daemons and exposed ports, hooks, custom commands, add-ons, troubleshooting via `ddev utility` |
+| `playwright` | Playwright exclusively via the DDEV add-on `Lullabot/ddev-playwright`: setup in web and non-web projects, base URLs, `ddev playwright` test/codegen/report/UI/trace, KasmVNC for headed runs, screenshots, Playwright MCP inside the DDEV web container |
 | `mixxx-cpp` | Mixxx DJ software C++ development: architecture patterns, beat system, waveform rendering, protobuf serialization, analyzer pipeline, Track Properties dialog |
 | `ui-animation-engineering` | Production-grade animation decisions: timing tables, easing rules, spring vs duration, transform-origin, interruptibility, stagger patterns, Sonner principles (based on Emil Kowalski) |
 | `ui-audit-redesign` | Systematic UI audit & upgrade workflow: Scan/Diagnose/Fix, anti-AI-slop patterns, typography/colour/layout/states audit, fix priority order, pre-output checklist (based on Taste Skill & Impeccable) |
@@ -153,8 +154,8 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 | Server | Package | Purpose |
 |---|---|---|
 | `context7` | `@upstash/context7-mcp` | Up-to-date library documentation |
-| `playwright-chromium` | `@playwright/mcp` | Browser automation (Chromium) |
-| `playwright-firefox` | `@playwright/mcp` | Browser automation (Firefox) |
+| `playwright-chromium` | `@playwright/mcp` | Browser automation (Chromium), runs inside the project's DDEV web container via `ddev exec` — needs the `Lullabot/ddev-playwright` add-on (see `playwright` skill) |
+| `playwright-firefox` | `@playwright/mcp` | Same as above with Firefox |
 | `mysql` | `@benborla29/mcp-server-mysql` | MySQL / MariaDB queries (read-only by default) |
 | `github` | `@modelcontextprotocol/server-github` | GitHub API (issues, PRs, repos) |
 
@@ -408,7 +409,7 @@ The following plugins are pre-configured in `settings.json` and will be auto-ins
 - `security-guidance` — security best practices
 - `context7` — live library documentation
 - `context-mode` — context window management
-- `playwright` — Playwright browser automation
+- `playwright` — **disabled**: it starts Playwright on the host; the `playwright-chromium` / `playwright-firefox` MCP servers run it inside DDEV instead
 - `claude-mem` — persistent cross-session memory with tree-sitter code exploration
 
 ### Agent Browser (optional, for AI-driven browser automation)
@@ -515,7 +516,7 @@ If you find this useful, please go and star their original repositories first.
 | `content-testing` | Authored for this repo |
 | `tech-colleague-de`, `copywriter-de`, `marketing-copywriter-de` | Authored for this repo — see *Writing Skills* sources below |
 | `seo` | Authored for this repo — see *SEO Skill* sources below |
-| `php`, `symfony`, `symfony-project-setup`, `shopware`, `shopware-dal`, `shopware-services`, `shopware-storefront`, `shopware-administration`, `shopware-cms-elements`, `shopware-deployment`, `shopware-versions`, `shopware-troubleshooting`, `shopware5`, `shopware-composable-frontends`, `shopware-ddev`, `shopware-utils`, `vue`, `svelte`, `typescript`, `csharp`, `aspnet-core`, `ddev-development`, `mixxx-cpp` | Authored for this repo, distilled from each project's official documentation |
+| `php`, `symfony`, `symfony-project-setup`, `shopware`, `shopware-dal`, `shopware-services`, `shopware-storefront`, `shopware-administration`, `shopware-cms-elements`, `shopware-deployment`, `shopware-versions`, `shopware-troubleshooting`, `shopware5`, `shopware-composable-frontends`, `shopware-ddev`, `shopware-utils`, `vue`, `svelte`, `typescript`, `csharp`, `aspnet-core`, `ddev`, `playwright`, `mixxx-cpp` | Authored for this repo, distilled from each project's official documentation |
 
 ### Writing Skills — Research Sources
 

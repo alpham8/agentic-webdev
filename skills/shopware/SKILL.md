@@ -41,7 +41,8 @@ skills are recommendations.
 | **Symfony framework** (DI, events, routing, forms, serializer, etc.) | `symfony` |
 | **Vue.js** (Shopware 6 Administration is built on Vue) | `vue` |
 | **TypeScript** (type system, generics, utility types) | `typescript` |
-| DDEV config, PHP/Node/DB version changes, port setup | `ddev-development` |
+| DDEV config, PHP/Node/DB version changes, port setup | `ddev` |
+| Storefront/Admin E2E tests, browser automation | `playwright` |
 
 > **Shopware 6 is built on Symfony.** All Symfony patterns (service container, event dispatcher, routing, console, forms, serializer, messenger, etc.) apply directly. See the `symfony` skill for the full Symfony reference.
 

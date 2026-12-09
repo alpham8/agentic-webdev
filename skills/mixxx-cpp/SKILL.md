@@ -1,6 +1,6 @@
 ---
 name: mixxx-cpp
-description: Mixxx DJ software C++ development — architecture patterns, beat system, waveform rendering, protobuf serialization, analyzer pipeline, and Track Properties dialog
+description: Mixxx DJ software C++ development conventions, architecture patterns, rendergraph pitfalls, and build/test workflow
 ---
 
 # Mixxx C++ Development
@@ -8,77 +8,351 @@ description: Mixxx DJ software C++ development — architecture patterns, beat s
 ## Build & Test
 
 ```bash
-# Build (IMMER -j4, nie mehr!)
-CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake --build build -j4
+# Build from the Mixxx checkout root (pin CC/CXX in case `cc` on PATH is not a compiler)
+CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake -S . -B build \
+    -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+cmake --build build --parallel $(nproc)
 
-# Nur Library (schneller)
-CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake --build build -j4 --target mixxx-lib
+# Incremental build (single target for fast iteration)
+cmake --build build --target mixxx-lib   # library only, no link
+cmake --build build --target mixxx       # full binary
 
-# Tests
-CC=/usr/bin/gcc CXX=/usr/bin/g++ cmake --build build -j4 --target mixxx-test
-./build/mixxx-test --gtest_filter="*Beat*:*Bar*"
+# Run all tests
+cd build && ctest --output-on-failure
+
+# Run specific test suite
+./build/mixxx-test --gtest_filter="BeatsBarTest.*"
 ```
+
+**openSUSE specifics:** `BUILD_TESTING=ON` requires `gmock` package
+(`zypper install gmock`), which provides `GTestConfig.cmake`.
 
 ## Architecture Patterns
 
-### Waveform Rendering
+### Waveform Rendering — Dual Backend (Both Must Be Updated)
 
-Zwei Rendering-Backends:
+Two rendering backends exist side-by-side. **When changing beat/waveform
+rendering, both backends must be updated** — otherwise legacy widget users
+see stale behavior.
 
-| Backend | Base class | Drawing |
-|---|---|---|
-| **allshader** | `rendergraph::GeometryNode` | GPU geometry nodes, textures |
-| **legacy** | `WaveformRendererAbstract` | `QPainter` on `QPaintEvent` |
+| Backend | Base class | Drawing | Location |
+|---|---|---|---|
+| **allshader** | `rendergraph::GeometryNode` or `rendergraph::Node` | GPU geometry nodes, textures | `src/waveform/renderers/allshader/` |
+| **legacy** | `WaveformRendererAbstract` | `QPainter` on `QPaintEvent` | `src/waveform/renderers/` |
 
-**allshader renderers** (`src/waveform/renderers/allshader/`):
-- Inherit from `GeometryNode` (not `Node`)
-- `preprocess()` runs each frame; enable with `setUsePreprocess(true)`
-- `UniColorMaterial` for solid colors, `TextureMaterial` for text/images
+**allshader renderers:**
+- Use `UniColorMaterial` for solid colors, `TextureMaterial` for text/images
+- `preprocess()` runs each frame before rendering; enable with `setUsePreprocess(true)` — available on both `GeometryNode` and `Node`
+- Choose base class by geometry ownership pattern (see below)
 
-**Legacy renderers** (`src/waveform/renderers/`):
+**Legacy renderers:**
 - Override `draw(QPainter*, QPaintEvent*)`
-- `QLineF` vectors + `painter->drawLines()`
+- Use `QLineF` vectors + `painter->drawLines()` for batch drawing
+
+**QML bridge** (`src/qml/qmlwaveformrenderer.h/.cpp`):
+- Factory classes with `QML_NAMED_ELEMENT(WaveformRendererXxx)`
+- `Q_PROPERTY` with `NOTIFY` signal → connect to allshader renderer slots
+- Use direct method pointer connects, not lambdas
+
+### Rendergraph: Two Geometry Patterns
+
+Choose the right base class and pattern depending on whether the renderer
+owns a fixed geometry buffer or creates dynamic child nodes each frame.
+
+#### Pattern 1: Fixed Geometry (e.g. WaveformRenderBeat)
+
+Base class: `rendergraph::GeometryNode`
+
+The renderer owns its own geometry buffer. Allocate zero vertices in the
+constructor, resize each frame in `preprocess()`.
+
+```cpp
+// Constructor
+WaveformRenderBeat::WaveformRenderBeat(...)
+        : ::WaveformRendererAbstract(waveformWidget) {
+    initForRectangles<UniColorMaterial>(0);  // REQUIRED — omitting causes crash
+    setUsePreprocess(true);
+}
+
+// preprocess() — resize geometry each frame
+geometry().allocate(numBeats);
+VertexUpdater updater{geometry().vertexDataAs<Geometry::Point2D>()};
+// ... fill vertices ...
+markDirtyGeometry();
+```
+
+**CRITICAL:** A `GeometryNode` subclass that never calls
+`initForRectangles<Material>()` will crash with SIGSEGV in
+`rendergraph_gl::UniformsCache` — the material pointer `m_pMaterial` is
+null when `BaseGeometryNode::resize()` runs.
+
+#### Pattern 2: Dynamic Child Nodes (e.g. WaveformRenderBarCounter)
+
+Base class: `rendergraph::Node`
+
+The renderer creates and destroys child `GeometryNode`s each frame (e.g.
+one per text label). No own geometry — only children.
+
+```cpp
+// Constructor — no initForRectangles, just enable preprocessing
+WaveformRenderBarCounter::WaveformRenderBarCounter(...)
+        : ::WaveformRendererAbstract(waveformWidget) {
+    setUsePreprocess(true);
+}
+
+// preprocess() — remove all children, then re-create
+void WaveformRenderBarCounter::preprocess() {
+    removeAllChildNodes();  // clear previous frame
+
+    for (...) {
+        auto pNode = std::make_unique<GeometryNode>();
+        pNode->initForRectangles<TextureMaterial>(1);
+        // ... set texture, fill geometry ...
+        appendChildNode(std::move(pNode));
+    }
+}
+```
+
+### GPU Text Rendering
+
+Render text to QImage with QPainter, then upload as texture. For readability
+against loud waveforms, draw a semi-transparent dark background first.
+
+```cpp
+const float devicePixelRatio = m_waveformRenderer->getDevicePixelRatio();
+const int fontSize = static_cast<int>(10.0f * devicePixelRatio);
+QFont font;
+font.setPixelSize(fontSize);
+font.setBold(true);
+
+// Create QFontMetrics ONCE outside the loop
+const QFontMetrics metrics(font);
+
+// Per-label (inside loop):
+const int textWidth = metrics.horizontalAdvance(text) + 8;
+const int textHeight = metrics.height() + 4;
+
+QImage image(textWidth, textHeight, QImage::Format_ARGB32_Premultiplied);
+image.fill(Qt::transparent);
+image.setDevicePixelRatio(devicePixelRatio);
+
+QPainter painter(&image);
+painter.setRenderHint(QPainter::Antialiasing);
+
+// Dark background for contrast against waveform
+const float bgPad = 2.0f * devicePixelRatio;
+QRectF bgRect(bgPad, bgPad, textWidth - 2.0f * bgPad, textHeight - 2.0f * bgPad);
+painter.setPen(Qt::NoPen);
+painter.setBrush(QColor(0, 0, 0, 140));
+painter.drawRoundedRect(bgRect, 2.0, 2.0);
+
+// Text
+painter.setFont(font);
+painter.setPen(labelColor);
+painter.drawText(image.rect(), Qt::AlignCenter, text);
+painter.end();
+
+// Upload to GPU
+auto pNode = std::make_unique<GeometryNode>();
+pNode->initForRectangles<TextureMaterial>(1);
+dynamic_cast<TextureMaterial&>(pNode->material())
+        .setTexture(std::make_unique<Texture>(pContext, image));
+```
+
+**Device pixel ratio rules:**
+- Font sizes: multiply by DPR (`10.0f * devicePixelRatio`)
+- Screen positions: round to device pixels, then divide back
+  (`qRound(x * dpr) / dpr`)
+- Image dimensions: use raw pixel counts; set `image.setDevicePixelRatio(dpr)`
+- Label width/height on screen: divide image size by DPR
+
+### Skin XML Configuration
+
+> Authoring legacy XML/QSS skins (layout sizing, the fixed-height clipping trap,
+> splitter panes, widgets, controls)? See the **`mixxx-skins`** skill — that is a
+> separate, deep domain from this C++ reference.
+
+Skin properties are read in `setup()` via `skinContext.selectString()`. Use
+optional properties with graceful fallbacks:
+
+```cpp
+void WaveformRenderBeat::setup(const QDomNode& node, const SkinContext& skinContext) {
+    m_color = QColor(skinContext.selectString(node, QStringLiteral("BeatColor")));
+    m_color = WSkinColor::getCorrectColor(m_color).toRgb();
+
+    // Optional property — falls back to existing color
+    const QString downbeatStr = skinContext.selectString(
+            node, QStringLiteral("DownbeatColor"));
+    m_downbeatColor = downbeatStr.isEmpty()
+            ? m_color
+            : WSkinColor::getCorrectColor(QColor(downbeatStr)).toRgb();
+}
+```
+
+**Skin XML side** (e.g. `waveform.xml`):
+```xml
+<BeatColor><Variable name="BeatColor"/></BeatColor>
+<DownbeatColor><Variable name="DownbeatColor"/></DownbeatColor>
+```
+
+**Skin variable definition** (e.g. `skin.xml`, inside color scheme):
+```xml
+<SetVariable name="DownbeatColor">#cc8844</SetVariable>
+```
+
+### Widget Composition
+
+Renderers are stacked in `src/waveform/widgets/allshader/waveformwidget.cpp`:
+```cpp
+addRenderer<allshader::WaveformRenderBeat>();      // beat lines
+addRenderer<allshader::WaveformRenderBarCounter>(); // bar numbers
+```
+Each renderer draws its layer independently. Both **Play** and **Slip**
+variants are registered (PositionSource::Play / PositionSource::Slip).
+
+### Playhead & Position APIs
+
+```cpp
+// Current playback position in samples
+const double truePosSample = m_waveformRenderer->getTruePosSample(positionType);
+
+// Convert sample position → screen X coordinate
+const double xPoint = m_waveformRenderer->transformSamplePositionInRendererWorld(
+        samplePos, positionType);
+
+// Visible range (for culling)
+const double firstPos = m_waveformRenderer->getFirstDisplayedPosition(positionType);
+const double lastPos = m_waveformRenderer->getLastDisplayedPosition(positionType);
+
+// Convert normalized position → frame position
+const auto framePos = mixxx::audio::FramePos::fromEngineSamplePos(
+        normalizedPos * trackSamples);
+```
 
 ### Beat System
 
-- `src/track/beats.h` — Immutable `Beats` class (via `shared_ptr<const Beats>`)
-- `BeatMarker` vector + last marker position/BPM
-- Beat-to-bar: `globalBeatIndex = it - trackBeats->cfirstmarker()`
-- Downbeat: `((globalBeatIndex % beatsPerBar) + beatsPerBar) % beatsPerBar == 0`
-- Mutations return `std::optional<BeatsPointer>` (new immutable copy)
-
-**Per-track time signature:**
-- `Beats::beatsPerBar()` — 0 = "nicht erkannt", Renderer fällt auf globale Einstellung zurück
-- `Beats::downbeatOffset()` — 0 = Standard-Anker
-- `trySetBeatsPerBar(int)` / `trySetDownbeatOffset(int)` — Mutation-Methoden
-- Bestehende Mutations preserven beide Felder
-
-**Renderer-Fallback-Pattern:**
-```cpp
-const int beatsPerBar = (m_pTrackBeats && m_pTrackBeats->beatsPerBar() > 0)
-        ? m_pTrackBeats->beatsPerBar()
-        : m_beatsPerBar;  // globale WaveformWidgetFactory-Einstellung
-```
+- `src/track/beats.h` — `Beats` class with `BeatMarker` vector
+- `Beats::ConstIterator` — iterate over beat positions
+- `cfirstmarker()` — iterator to first beat marker
+- `iteratorFrom(FramePos)` — iterator to first beat at or after position
+- Beat-to-bar mapping: `globalBeatIndex = it - trackBeats->cfirstmarker()`
+- Downbeat detection: `((globalBeatIndex % beatsPerBar) + beatsPerBar) % beatsPerBar == 0`
+- The double-modulo handles negative indices (beats before first marker)
+- Current beat at playhead: `iteratorFrom(playPos)`, then `--it` to get the beat we're currently on (not the next one)
 
 ### Protobuf Serialization
 
-- `src/proto/beats.proto` — BeatGrid and BeatMap messages
-- New fields must be `optional` for backward compatibility
-- BeatGrid: `bpm`, `first_beat`, `beats_per_bar`, `downbeat_offset`
-- BeatMap: `beat` (repeated), `beats_per_bar`, `downbeat_offset`
-- `const_cast` on freshly-created `BeatsPointer` is safe for setting fields after construction
+- `src/track/beats.proto` — BeatGrid and BeatMap messages
+- New fields must be `optional` for backwards compatibility
+- Serialize via `Beats::fromByteArray()` / `Beats::toByteArray()`
 
-### Analyzer Pipeline
+### Adding Preferences (Boolean Toggle)
 
-- `AnalyzerBeatsPlugin` base → `AnalyzerQueenMaryBeats` (QM-DSP)
-- QM-DSP `DownBeat` class for time signature detection (multi-candidate bpb 3-7)
-- `AnalyzerBeats::storeResults()` → `BeatFactory::makePreferredBeats()` → Track
+Full pattern for adding a configurable boolean setting:
 
-### Track Properties Dialog
+**1. `WaveformWidgetFactory` (central settings hub):**
+```cpp
+// .h — member, getter, setter, signal
+bool m_showBarCounter;
+bool getShowBarCounter() const { return m_showBarCounter; }
+void setShowBarCounter(bool value);
+// signals:
+void showBarCounterChanged(bool value);
 
-- BPM tab: `spinBeatsPerBar` QSpinBox, range 0-32, 0="Auto"
-- Load: `reloadTrackBeats()`, Save: `saveTrack()` via `trySetBeatsPerBar()`
-- Disabled when BPM locked
+// .cpp — init, config load, setter
+m_showBarCounter(true),  // in constructor init list
+
+// Config load (in setup method):
+int showBarCounter = m_config->getValueString(
+        ConfigKey(kWaveformGroup, QStringLiteral("ShowBarCounter"))).toInt(&ok);
+if (ok) {
+    setShowBarCounter(static_cast<bool>(showBarCounter));
+} else {
+    m_config->setValue(ConfigKey(kWaveformGroup, QStringLiteral("ShowBarCounter")),
+            m_showBarCounter);
+}
+
+// Setter:
+void WaveformWidgetFactory::setShowBarCounter(bool value) {
+    m_showBarCounter = value;
+    if (m_config) {
+        m_config->setValue(ConfigKey(kWaveformGroup, QStringLiteral("ShowBarCounter")),
+                m_showBarCounter);
+    }
+    emit showBarCounterChanged(value);
+}
+```
+
+**2. Renderer — connect to factory signal in constructor:**
+```cpp
+auto* pFactory = WaveformWidgetFactory::instance();
+m_showBarCounter = pFactory->getShowBarCounter();
+connect(pFactory, &WaveformWidgetFactory::showBarCounterChanged,
+        this, &WaveformRenderBarCounter::setShowBarCounter);
+```
+
+**3. UI — checkbox in `.ui` file, slot in `DlgPrefWaveform`:**
+- Add `QCheckBox` in `dlgprefwaveformdlg.ui`
+- Connect in constructor, load in `slotUpdate()`, reset in `slotResetToDefaults()`
+- Enable/disable in `updateEnableUntilMark()` (waveform acceleration check)
+
+### Waveform Normalization Pipeline
+
+The waveform rendering gain chain:
+```
+heightFactor = allGain * halfBreadth / 255.0f
+pixelHeight  = heightFactor * sampleValue
+```
+
+Where `allGain` depends on the normalization setting:
+- **Without normalization:** `allGain = getGain() * visualGain`
+  - `getGain()` = `[deck]total_gain` ControlObject (includes ReplayGain, fader, pregain)
+  - This is why loudness-normalized tracks appear as thin lines — ReplayGain reduces `getGain()`
+- **With normalization:** `allGain = visualGain * kHeadroom * (255.0f / peak)`
+  - `getGain()` is excluded entirely — the waveform fills the display regardless of ReplayGain
+  - `kHeadroom = 0.85f` — 15% padding so peak samples don't touch edges
+  - `peak` = max `filtered.all` value across the entire waveform data (uint8_t, 0-255)
+
+**Peak scanning caches per-track** using `ConstWaveformPointer` identity comparison.
+Scan iterates `i += 2` (left/right channels), seeded with `peak = 1.0f` to avoid division by zero.
+
+**Signal flow for live toggling:**
+1. `WaveformWidgetFactory::setNormalizeWaveform(bool)` emits `normalizeWaveformChanged`
+2. `WaveformRendererSignalBase::setup()` connects to this signal
+3. `getGains()` checks `m_normalizeWaveform` each frame — no restart needed
+
+### Skin Color Compatibility
+
+When rendering text labels on the waveform, skin colors vary dramatically:
+
+| Skin | BarCounterColor | Character |
+|---|---|---|
+| Shade | `#b4191F24` (near-black) | Dark skin |
+| Deere/Tango | `#b4ffffff` (white) | Light colors |
+| LateNight default | `#999` (grey) | Medium |
+| LateNight alt | `#ffffff` (white) | Light |
+
+**Pattern for skin-aware text on dark backgrounds:**
+```cpp
+QColor textColor = m_color;  // from skin
+if (textColor.lightnessF() < 0.65f) {
+    textColor = QColor(255, 255, 255);  // fallback for dark skin colors
+}
+textColor.setAlpha(245);
+```
+This ensures readability against the semi-transparent dark background rectangle
+while respecting light skin colors. Threshold 0.65 catches grey `#999` (lightness ~0.6).
+
+### Translations
+
+- 77 `.ts` files in `res/translations/`, XML format (Qt Linguist)
+- Context is the class name: `<name>DlgPrefWaveformDlg</name>`
+- New strings: add `<message>` entries inside the matching `<context>` block
+- Source strings from `.ui` files reference `<location filename="..." line="..."/>`
+- Unconfident translations: mark as `<translation type="unfinished"/>`
+- **NEVER run `lupdate6` on a single `.ui` file** — it removes all other translations from the `.ts` file. Instead, manually insert `<message>` XML blocks.
+- Mixxx uses Transifex for community translation — `unfinished` entries appear there
+- For new UI strings: translate into all 28+ languages you know confidently, mark the rest `type="unfinished"`
 
 ## Code Style Quick Reference
 
@@ -90,7 +364,49 @@ const int beatsPerBar = (m_pTrackBeats && m_pTrackBeats->beatsPerBar() > 0)
 | Strings | `QStringLiteral("...")` |
 | Enums | `enum class` only |
 | Memory | `std::make_unique` / `std::make_shared` / `make_parented` |
+| Includes | matching header, system, Qt, library, local (blank-line separated) |
 | Guards | `#pragma once` |
 | Overrides | `override` always, no redundant `virtual` |
 | Signals | Direct method pointer connects preferred over lambdas |
-| Formatting | `clang-format`; only format touched code |
+| Formatting | `clang-format` with project `.clang-format`; only format touched code |
+| String locals | Always `const` (`const QString text = ...`) |
+
+## PR Workflow
+
+- Fork to personal GitHub (`fork` remote), upstream is `origin` (mixxxdj/mixxx)
+- Target: bug fixes → stable branch (e.g. `2.5`), features → `main`
+- Every commit must build independently
+- Separate formatting commits from logic commits
+- Post before/after screenshots for GUI changes
+- CI must pass before merge
+- Imperative mood commit messages: "Add feature" not "Added feature"
+
+### Pre-PR Checklist
+
+```bash
+# 1. clang-format only on changed files (upstream has pre-existing violations)
+clang-format --dry-run --Werror src/path/to/changed_file.cpp
+
+# 2. Build with zero warnings on changed files
+cmake --build build --target mixxx 2>&1 | grep 'warning:' | grep -v 'upstream_file'
+
+# 3. Run relevant tests
+cd build && ctest --output-on-failure -R TestSuiteName
+
+# 4. Translations — add to all 77 .ts files for new user-facing strings
+```
+
+### Multi-file Feature Checklist
+
+When adding a new waveform feature, these files typically need changes:
+
+1. **Allshader renderer** — `src/waveform/renderers/allshader/`
+2. **Legacy renderer** — `src/waveform/renderers/` (if beat/visual change)
+3. **Widget composition** — `src/waveform/widgets/allshader/waveformwidget.cpp`
+4. **QML bridge** — `src/qml/qmlwaveformrenderer.h/.cpp`
+5. **QML skin** — `res/qml/WaveformDisplay.qml`
+6. **Factory settings** — `src/waveform/waveformwidgetfactory.h/.cpp` (if configurable)
+7. **Preferences UI** — `src/preferences/dialog/dlgprefwaveform*`
+8. **Legacy skins** — `res/skins/{LateNight,Deere,Shade,Tango}/*.xml`
+9. **Translations** — `res/translations/mixxx_*.ts` (77 files)
+10. **Tests** — `src/test/`

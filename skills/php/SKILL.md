@@ -12,7 +12,7 @@ description: Use when writing PHP code - modern PHP 8 features, strict typing, e
 | Symfony framework (built on PHP) | `symfony` |
 | Symfony project scaffolding | `symfony-project-setup` |
 | Shopware plugin development | `shopware` |
-| DDEV for PHP projects | `ddev-development` |
+| DDEV for PHP projects | `ddev` |
 
 ---
 

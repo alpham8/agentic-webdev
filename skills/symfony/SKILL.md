@@ -13,7 +13,7 @@ description: Use when developing with the Symfony framework or any of its compon
 | New Symfony project setup (scaffolding, config, Vite, DDEV, deploy) | `symfony-project-setup` |
 | Svelte 5 + TypeScript components (in Symfony/Twig apps) | `svelte` |
 | Shopware 5/6 plugin development (built on Symfony) | `shopware` |
-| DDEV CLI commands for Symfony projects | `ddev-development` |
+| DDEV CLI commands for Symfony projects | `ddev` |
 | Shopware DDEV commands (build, cache, plugins) | `shopware-ddev` |
 
 **Symfony is the foundation of Shopware 6.** All Symfony patterns (DI, events, routing, console, etc.) apply directly inside Shopware plugins.

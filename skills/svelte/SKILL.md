@@ -13,7 +13,7 @@ description: Use when developing Svelte 5 components with TypeScript - both stan
 | ASP.NET Core (backend for SvelteKit frontends) | `aspnet-core` |
 | Symfony framework (backend for Svelte frontends) | `symfony` |
 | Symfony project setup (Vite/pentatrion config) | `symfony-project-setup` |
-| DDEV CLI commands (npm run build, dev server) | `ddev-development` |
+| DDEV CLI commands (npm run build, dev server) | `ddev` |
 
 ---
 

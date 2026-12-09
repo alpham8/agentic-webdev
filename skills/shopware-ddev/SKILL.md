@@ -5,7 +5,7 @@ description: Use when running Shopware 6 console commands, building assets, mana
 
 # Shopware 6 + DDEV Command Reference
 
-> **Related skills:** `shopware` (plugin architecture, DAL, events) · `shopware-utils` (sub-bundles, auto-resources) · `ddev-development` (DDEV config, PHP/Node/DB version changes, port setup, Dockerfile)
+> **Related skills:** `shopware` (plugin architecture, DAL, events) · `shopware-utils` (sub-bundles, auto-resources) · `ddev` (DDEV config, PHP/Node/DB version changes, port setup, Dockerfile)
 
 All commands run inside the DDEV container. Prefix with `ddev exec` or use `ddev ssh` for interactive use.
 
@@ -120,7 +120,8 @@ Admin HMR URL: `https://<project>.ddev.site:8080`
 
 ### Notes
 
-- Remove the `#ddev-generated` marker from `.ddev/config.yaml` before adding `web_extra_exposed_ports`, otherwise DDEV overwrites it on restart.
+- Put `web_extra_exposed_ports` into `.ddev/config.yaml` or an own overlay such as `.ddev/config.watch.yaml` — never into a `.ddev/` file that still carries `#ddev-generated` (DDEV or an add-on regenerates those).
+- Every exposed port needs all three fields (`container_port`, `http_port`, `https_port`); the watcher must bind `0.0.0.0`, otherwise the router answers 502.
 - Both watchers require `APP_ENV=dev` in `.env.local`.
 - `ddev describe` shows all exposed ports after restart.
 

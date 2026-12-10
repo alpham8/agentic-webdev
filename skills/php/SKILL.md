@@ -1,6 +1,6 @@
 ---
 name: php
-description: Use when writing PHP code - modern PHP 8 features up to 8.5 (pipe operator, clone with, URI extension, NoDiscard), PHP 8.5 deprecations and upgrades, strict typing, enums, readonly, OOP patterns, PSR standards, security (file inclusion, SQL injection, XSS, CSRF, sessions, password hashing, file uploads). Triggers on .php files, composer.json, PHP classes, declare(strict_types=1).
+description: Use when writing PHP code - modern PHP 8 features up to 8.6 (partial function application, Time\Duration, clamp, SortDirection, readonly defaults, pipe operator, clone with, URI extension, NoDiscard), PHP 8.5/8.6 deprecations and upgrades, strict typing, enums, readonly, OOP patterns, PSR standards, security (file inclusion, SQL injection, XSS, CSRF, sessions, password hashing, file uploads). Triggers on .php files, composer.json, PHP classes, declare(strict_types=1).
 ---
 
 # PHP
@@ -18,7 +18,7 @@ description: Use when writing PHP code - modern PHP 8 features up to 8.5 (pipe o
 
 ## Overview
 
-PHP is a general-purpose scripting language especially suited to server-side web development. This skill covers the language up to **PHP 8.5** (released 20 Nov 2025). PHP 8.6 was released on 19 Nov 2026 and is not covered yet.
+PHP is a general-purpose scripting language especially suited to server-side web development. This skill covers the language up to **PHP 8.6** (released 19 Nov 2026).
 
 PHP has no LTS releases: every branch gets two years of active support plus two years of security fixes. Check the current state at https://www.php.net/supported-versions.php before choosing a target version.
 
@@ -28,6 +28,7 @@ PHP has no LTS releases: every branch gets two years of active support plus two 
 | 8.3 | 31 Dec 2025 | 31 Dec 2027 |
 | 8.4 | 31 Dec 2026 | 31 Dec 2028 |
 | 8.5 | 31 Dec 2027 | 31 Dec 2029 |
+| 8.6 | 31 Dec 2028 | 31 Dec 2030 |
 
 **Key principles:**
 - `declare(strict_types=1);` in every file
@@ -71,7 +72,7 @@ Framework-interoperable standards. Adopt wherever possible.
 
 ---
 
-## Modern PHP Features (8.0 - 8.5)
+## Modern PHP Features (8.0 - 8.6)
 
 ### Constructor Promotion (8.0)
 
@@ -258,6 +259,7 @@ $slug = $title
 - The right side must be a callable taking exactly one required argument. Use first-class callable syntax (`trim(...)`) or a closure.
 - Arrow functions must be wrapped in parentheses.
 - Prefer it for linear transformations. A chain with branching logic belongs in a named method.
+- Since 8.6, partial function application replaces most of these closures: `|> str_replace(' ', '-', ?)`.
 
 ### Clone With (8.5)
 
@@ -391,6 +393,116 @@ New warnings and breaks to check while upgrading:
 - `disable_classes` INI setting is removed.
 - OPcache is always compiled in. `zend_extension=opcache.so` now emits a warning: remove it from `php.ini`.
 - `class_alias()` can no longer use `array` or `callable` as alias names.
+
+### Partial Function Application (8.6)
+
+A call with placeholders does not run the function. It returns a `Closure` that takes the missing arguments.
+
+```php
+// "?" stands for exactly one argument (always required in the closure)
+$isModern = version_compare(?, '8.6', '>=');
+$modern = array_filter($versions, $isModern);
+
+// Fix some arguments by name, leave one open
+$formatEuro = number_format(?, decimals: 2, decimal_separator: ',', thousands_separator: '.');
+
+// "..." stands for all remaining arguments, must be the last argument
+$volumeOfWidth2 = volume(2, ...);
+
+// Named placeholders work too
+$retry = backoff(Duration::fromSeconds(1), Duration::fromMilliseconds(100), attempt: ?);
+$retry($attempt);
+```
+
+It extends first-class callable syntax (`strlen(...)` is the case with no arguments given) and replaces most `fn ($x) => f($x, …)` wrappers, also in pipe chains.
+
+### Readonly Property Defaults (8.6)
+
+Readonly properties, also in readonly classes, may declare a default. The default counts as initialization: the constructor can no longer assign it.
+
+```php
+final readonly class SlugRule implements Rule
+{
+    public string $parser = SlugParser::class;
+}
+```
+
+### `clamp()`, `SortDirection`, `Time\Duration` (8.6)
+
+```php
+use Time\Duration;
+
+$quantity = clamp($quantity, 1, 99);                  // replaces max(1, min($quantity, 99))
+
+final class QueryBuilder
+{
+    /** @var list<string> */
+    private array $orderBy = [];
+
+    public function orderBy(string $column, SortDirection $direction = SortDirection::Ascending): static
+    {
+        $this->orderBy[] = $column . ' ' . match ($direction) {
+            SortDirection::Ascending => 'ASC',
+            SortDirection::Descending => 'DESC',
+        };
+
+        return $this;
+    }
+}
+
+$timeout = Duration::fromSeconds(1)->add(Duration::fromMilliseconds(500));
+$timeout = clamp($timeout, Duration::fromSeconds(1), Duration::fromMinutes(1));  // comparable
+time_nanosleep($timeout->seconds, $timeout->nanoseconds);
+```
+
+- `SortDirection` is the shared built-in enum. Accept it in public APIs instead of `'ASC'`/`SORT_DESC`/booleans or a custom enum.
+- `Time\Duration` is a fixed length of elapsed time with nanosecond precision (timeouts, backoff, benchmarks). Unlike `DateInterval` it has no calendar units, so its length is unambiguous. Factories: `fromNanoseconds()` … `fromHours()`, `fromIso8601DurationString()`; arithmetic: `add()`, `sub()`, `multiplyBy()`, `divideBy()`, `negate()`, `absolute()`.
+- `clamp()` works with any comparable values, including `Duration`.
+
+### Smaller Additions (8.6)
+
+| Feature | Use |
+|---------|-----|
+| `#[\Override]` on class constants and enum cases | Fails if no parent/interface constant exists |
+| `__debugInfo()` on enums | Custom `var_dump()` output |
+| Mutating objects in constants | `Config::DEFAULTS->timeout = 30;` |
+| `Io\Poll\Context` | epoll/kqueue-based stream polling, foundation for ReactPHP/AMPHP |
+| Stream errors API (`StreamException`, `stream_last_errors()`) | Structured errors instead of warnings |
+| `Uri\Rfc3986\UriBuilder`, `Uri\WhatWg\UrlBuilder` | Build URIs from components |
+| `mysqli::quote_string()` | Escape and quote, like `PDO::quote()` |
+| `error_include_args` INI | Function arguments in error messages |
+| JSON error location | `JsonException` messages say where the input is broken |
+| `ZipArchive::openString()` | In-memory archives |
+| `grapheme_strrev()`, `IntlNumberRangeFormatter` | Grapheme-safe reverse, number ranges |
+| `pack()`/`unpack()` `<` `>` modifiers | Explicit endianness |
+
+### Upgrading to 8.6: Deprecations and Breaks
+
+| Deprecated / changed | Use instead |
+|----------------------|-------------|
+| `return` inside `finally` | Return after the `try` block; the `finally` return silently swallows exceptions |
+| Returning a value from `__construct()`/`__destruct()`, `yield` in them | Plain `return;` only |
+| `spl_object_hash()` | `spl_object_id()`, or a `WeakMap` keyed by the object |
+| `spl_classes()` | `ReflectionExtension::getClassNames()` |
+| `mb_ereg*()`, `mb_split()` and other mbregex functions (removed in 9.0) | `preg_*()` with the `u` modifier |
+| `is_double()`, `is_long()`, `is_integer()`, `doubleval()` | `is_float()`, `is_int()`, `floatval()` |
+| `strcoll()`, `SORT_LOCALE_STRING` | `Collator` from intl |
+| `metaphone()` | A dedicated phonetic library |
+| Objects passed to `array_walk()`, `array_walk_recursive()`, `http_build_query()` | `get_object_vars()` first |
+| `is_a()`/`is_subclass_of()` with a string and `allow_string: false` | Pass `allow_string: true` or an object |
+| `?array` return type on `__debugInfo()` | `array` |
+| `let`, `is` as class/function/constant names, `_` as constant name, `namespace` as class constant, function named `readonly` | Rename |
+| Third argument of `define()` | Drop it |
+| `mysqli_get_charset()` | No replacement |
+| More than 16 filters in a `php://filter` URL | Set `filter.max_filter_count` if really needed |
+
+Behavior changes to check:
+
+- `trim()`, `ltrim()`, `rtrim()` also strip form feed (`\f`) by default.
+- `array_filter()`, `array_change_key_case()`, `pathinfo()`, `scandir()` throw `ValueError` for invalid flags.
+- `preg_grep()` returns `false` on a PCRE error instead of a partial array.
+- `??` and `empty()` on magic properties skip `__get()` when `__isset()` already wrote the property.
+- `base_convert()`, `bindec()`, `hexdec()`, `octdec()` raise a notice on imprecise conversion.
 
 ---
 
@@ -808,6 +920,8 @@ Safe also provides `Safe\DateTimeImmutable` whose methods throw instead of retur
 11. **`PDO::MYSQL_ATTR_*` in config (8.5)** -- Deprecated, also inside Doctrine `options:` in YAML (`!php/const PDO::MYSQL_ATTR_INIT_COMMAND`). Use `Pdo\Mysql::ATTR_INIT_COMMAND`, which exists since 8.4.
 12. **`null` as array key (8.5)** -- `$map[null]` and `array_key_exists(null, …)` are deprecated. A nullable variable used as a key is usually a missing guard clause.
 13. **`parse_url()` for security checks** -- Not standards-compliant; browsers may resolve the same string to another host. Since 8.5 use `Uri\WhatWg\Url` for redirect and SSRF checks.
+14. **`return` in `finally` (8.6)** -- Deprecated because it discards the exception from `try`/`catch`. A failure disappears and the caller gets a normal value.
+15. **`spl_object_hash()` as cache key (8.6)** -- Deprecated. Use `spl_object_id()` or a `WeakMap`, which also frees the entry when the object dies.
 
 ---
 
@@ -817,6 +931,7 @@ Safe also provides `Safe\DateTimeImmutable` whose methods throw instead of retur
 |----------|-----|
 | Official Manual | https://www.php.net/manual/en/ |
 | Migration 8.4 → 8.5 | https://www.php.net/manual/en/migration85.php |
+| Migration 8.5 → 8.6 | https://www.php.net/manual/en/migration86.php |
 | Supported Versions | https://www.php.net/supported-versions.php |
 | PHP-FIG (PSR Standards) | https://www.php-fig.org/ |
 | Security Manual | https://www.php.net/manual/en/security.php |

@@ -40,21 +40,36 @@ PHP has no LTS releases: every branch gets two years of active support plus two 
 
 ## PHP-FIG / PSR Standards
 
-Framework-interoperable standards. Adopt wherever possible.
+Framework-interoperable standards. Adopt wherever possible. Type against the PSR interface, not a concrete library.
 
-| PSR | Name | Purpose |
-|-----|------|---------|
-| **PSR-1** | Basic Coding Standard | Class naming, file encoding, side effects |
-| **PSR-4** | Autoloading | Namespace to directory mapping (`App\Service\Mailer` to `src/Service/Mailer.php`) |
-| **PSR-12** | Extended Coding Style | Brace placement, indentation, line length, imports |
-| **PSR-3** | Logger Interface | `Psr\Log\LoggerInterface` |
-| **PSR-6** | Caching Interface | `Psr\Cache\CacheItemPoolInterface` |
-| **PSR-7** | HTTP Message | `Psr\Http\Message\RequestInterface`, `ResponseInterface` |
-| **PSR-11** | Container Interface | `Psr\Container\ContainerInterface` |
-| **PSR-14** | Event Dispatcher | `Psr\EventDispatcher\EventDispatcherInterface` |
-| **PSR-15** | HTTP Handlers | `Psr\Http\Server\MiddlewareInterface`, `RequestHandlerInterface` |
-| **PSR-16** | Simple Cache | `Psr\SimpleCache\CacheInterface` |
-| **PSR-18** | HTTP Client | `Psr\Http\Client\ClientInterface` |
+**Coding style:**
+
+| Standard | Purpose |
+|----------|---------|
+| **PSR-1** | Basic Coding Standard: class naming, file encoding, side effects |
+| **PER Coding Style 3.1** | Extends, expands and replaces PSR-12. Adds rules for syntax PSR-12 (2019) never covered: enums, attributes, short closures, property hooks, the pipe operator, trailing commas in multi-line lists. Brace placement is unchanged from PSR-12 |
+| **PSR-12** | Extended Coding Style. Still the reference most tools name; PER-CS is a compatible superset |
+
+**Accepted interface PSRs:**
+
+| PSR | Name | Interfaces | Package |
+|-----|------|-----------|---------|
+| **PSR-3** | Logger | `Psr\Log\LoggerInterface` | `psr/log` |
+| **PSR-4** | Autoloading | Namespace to directory mapping (`App\Service\Mailer` → `src/Service/Mailer.php`) | Composer |
+| **PSR-6** | Caching | `Psr\Cache\CacheItemPoolInterface` | `psr/cache` |
+| **PSR-7** | HTTP Message | `Psr\Http\Message\RequestInterface`, `ResponseInterface`, `UriInterface` | `psr/http-message` |
+| **PSR-11** | Container | `Psr\Container\ContainerInterface` | `psr/container` |
+| **PSR-13** | Hypermedia Links | `Psr\Link\LinkInterface`, `LinkProviderInterface`, `Evolvable*` | `psr/link` |
+| **PSR-14** | Event Dispatcher | `Psr\EventDispatcher\EventDispatcherInterface`, `ListenerProviderInterface` | `psr/event-dispatcher` |
+| **PSR-15** | HTTP Handlers | `Psr\Http\Server\MiddlewareInterface`, `RequestHandlerInterface` | `psr/http-server-middleware` |
+| **PSR-16** | Simple Cache | `Psr\SimpleCache\CacheInterface` | `psr/simple-cache` |
+| **PSR-17** | HTTP Factories | `Psr\Http\Message\RequestFactoryInterface`, `ResponseFactoryInterface`, `StreamFactoryInterface`, `UriFactoryInterface`, … | `psr/http-factory` |
+| **PSR-18** | HTTP Client | `Psr\Http\Client\ClientInterface` | `psr/http-client` |
+| **PSR-20** | Clock | `Psr\Clock\ClockInterface` (`now(): DateTimeImmutable`) | `psr/clock` |
+
+- **PSR-17 + PSR-18** together make HTTP code library-independent: build requests with the factories, send them with any client.
+- **PSR-20** makes time testable: inject `ClockInterface` instead of calling `new \DateTimeImmutable()` in services. Symfony's `symfony/clock` implements it and ships `MockClock` for tests.
+- **Drafts, do not rely on them yet:** PSR-5 (PHPDoc), PSR-19 (PHPDoc tags), PSR-21 (Internationalization), PSR-22 (Application Tracing). Deprecated: PSR-0, PSR-2. Abandoned: PSR-8, 9, 10.
 
 ### PSR-4 Autoloading (composer.json)
 
@@ -557,7 +572,8 @@ throw instead: setup, examples and Rector migration in [references/safe-php.md](
 | Migration 8.4 → 8.5 | https://www.php.net/manual/en/migration85.php |
 | Migration 8.5 → 8.6 | https://www.php.net/manual/en/migration86.php |
 | Supported Versions | https://www.php.net/supported-versions.php |
-| PHP-FIG (PSR Standards) | https://www.php-fig.org/ |
+| PHP-FIG (PSR Standards) | https://www.php-fig.org/psr/ |
+| PER Coding Style | https://www.php-fig.org/per/coding-style/ |
 | Security Manual | https://www.php.net/manual/en/security.php |
 | Packagist | https://packagist.org/ |
 | PHP The Right Way | https://phptherightway.com/ |

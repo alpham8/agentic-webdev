@@ -74,176 +74,35 @@ Framework-interoperable standards. Adopt wherever possible.
 
 ## Modern PHP Features (8.0 - 8.6)
 
-### Constructor Promotion (8.0)
+### Established Features (8.0 – 8.4)
 
-```php
-class Product
-{
-    public function __construct(
-        public readonly string $name,
-        public readonly int $price,
-    ) {}
-}
-```
+Use them by default. Code examples: [references/features-8.0-8.4.md](references/features-8.0-8.4.md).
 
-### Named Arguments (8.0)
+| Feature | Version | Syntax / use |
+|---------|---------|--------------|
+| Constructor promotion | 8.0 | `public function __construct(private readonly Repo $repo) {}` |
+| Named arguments | 8.0 | `new JsonResponse(data: $d, status: 201)` |
+| `match` | 8.0 | Strict comparison, no fall-through, `UnhandledMatchError` without `default` |
+| Union types, `mixed`, `static` return | 8.0 | `string\|int` |
+| Attributes | 8.0 | `#[Route('/users')]`, read via `ReflectionMethod::getAttributes()` |
+| Nullsafe operator | 8.0 | `$order?->customer?->email` |
+| Enums (pure and backed) | 8.1 | `enum Status: string { case Active = 'active'; }`, `from()`, `tryFrom()`, `cases()` |
+| `readonly` properties | 8.1 | Write-once, only from inside the class |
+| Intersection types, `never` | 8.1 | `Countable&Iterator`, `function fail(): never` |
+| First-class callable syntax | 8.1 | `strlen(...)`, `$this->handle(...)` |
+| `new` in initializers | 8.1 | `public function __construct(private Logger $log = new NullLogger())` |
+| Fibers | 8.1 | Low-level coroutines for async libraries |
+| `readonly` classes | 8.2 | All properties readonly |
+| DNF types, `true`/`false`/`null` types | 8.2 | `(Countable&Iterator)\|null` |
+| Typed class constants | 8.3 | `const string VERSION = '2.0';` |
+| `#[\Override]` | 8.3 | Compile error if the method overrides nothing |
+| `json_validate()` | 8.3 | Validate without decoding |
+| Property hooks | 8.4 | `public string $name { set(string $v) => trim($v); }` |
+| Asymmetric visibility | 8.4 | `public private(set) int $count` (static properties since 8.5) |
+| `new` without parentheses | 8.4 | `new Factory()->create()` |
+| `array_find()`, `array_any()`, `array_all()` | 8.4 | Search/test arrays with a callback |
+| `#[\Deprecated]` | 8.4 | Deprecation notices for own functions, methods, class constants |
 
-```php
-$response = new JsonResponse(
-    data: ['status' => 'ok'],
-    status: 201,
-    headers: ['X-Custom' => 'value'],
-);
-```
-
-### Match Expression (8.0)
-
-```php
-$label = match ($status) {
-    Status::Active => 'Active',
-    Status::Pending => 'Pending',
-    Status::Inactive, Status::Archived => 'Inactive',
-    default => throw new \UnexpectedValueException("Unknown status: {$status->value}"),
-};
-```
-
-### Enums (8.1)
-
-```php
-enum Status: string
-{
-    case Active = 'active';
-    case Inactive = 'inactive';
-    case Pending = 'pending';
-
-    public function label(): string
-    {
-        return match ($this) {
-            self::Active => 'Active',
-            self::Inactive => 'Inactive',
-            self::Pending => 'Pending',
-        };
-    }
-
-    public function isEditable(): bool
-    {
-        return $this !== self::Inactive;
-    }
-}
-
-// Usage:
-$status = Status::from('active');       // throws on invalid
-$status = Status::tryFrom('unknown');   // returns null
-$allCases = Status::cases();            // array of all cases
-```
-
-### Readonly Properties and Classes (8.1 / 8.2)
-
-```php
-// Readonly property
-class Money
-{
-    public function __construct(
-        public readonly int $amount,
-        public readonly string $currency,
-    ) {}
-}
-
-// Readonly class (8.2) -- all properties implicitly readonly
-readonly class Coordinate
-{
-    public function __construct(
-        public float $lat,
-        public float $lng,
-    ) {}
-}
-```
-
-### Intersection and Union Types (8.1 / 8.2)
-
-```php
-// Union types (8.0)
-function parse(string|int $value): string { /* ... */ }
-
-// Intersection types (8.1)
-function process(Countable&Iterator $collection): void { /* ... */ }
-
-// DNF types (8.2)
-function handle((Countable&Iterator)|null $collection): void { /* ... */ }
-
-// true, false, null as standalone types (8.2)
-function alwaysTrue(): true { return true; }
-```
-
-### Fibers (8.1)
-
-```php
-$fiber = new Fiber(function (): void {
-    $value = Fiber::suspend('first');
-    echo "Resumed with: {$value}\n";
-    Fiber::suspend('second');
-});
-
-$first = $fiber->start();           // 'first'
-$second = $fiber->resume('hello');  // 'second'
-```
-
-### PHP Attributes (8.0)
-
-```php
-#[\Attribute(\Attribute::TARGET_METHOD)]
-class Route
-{
-    public function __construct(
-        public readonly string $path,
-        public readonly string $method = 'GET',
-    ) {}
-}
-
-class UserController
-{
-    #[Route('/users', method: 'GET')]
-    public function list(): Response { /* ... */ }
-}
-
-// Read via Reflection:
-$method = new \ReflectionMethod(UserController::class, 'list');
-$attributes = $method->getAttributes(Route::class);
-foreach ($attributes as $attr) {
-    $route = $attr->newInstance();
-}
-```
-
-### Property Hooks (8.4)
-
-```php
-class User
-{
-    public string $name {
-        set(string $value) => trim($value);
-    }
-
-    public string $fullName {
-        get => "{$this->firstName} {$this->lastName}";
-    }
-}
-```
-
-### Asymmetric Visibility (8.4)
-
-```php
-class Counter
-{
-    public private(set) int $count = 0;
-
-    public function increment(): void
-    {
-        $this->count++;
-    }
-}
-```
-
-Since 8.5 asymmetric visibility also works on static properties.
 
 ### Pipe Operator (8.5)
 

@@ -18,15 +18,31 @@ description: Use when creating a new Symfony project, scaffolding a Symfony appl
 
 ## Overview
 
-Standard blueprint for new Symfony 6/7 projects. Derived from production projects: consistent stack of DDEV + Vite (pentatrion) + Bootstrap 5 + TypeScript + Doctrine ORM + bilingual i18n.
+Standard blueprint for new Symfony 7/8 projects. Derived from production projects: consistent stack of DDEV + Vite (pentatrion) + Bootstrap 5 + TypeScript + Doctrine ORM + bilingual i18n.
+
+### Choosing the Symfony Version
+
+| Choice | When | Requires | Support |
+|--------|------|----------|---------|
+| **7.4 LTS** | Client projects that should run for years with only patch updates | PHP ≥ 8.2 | Bug fixes until 11/2028, security until 11/2029 |
+| **8.x (current minor)** | Projects that will follow every minor release (May/November) | PHP ≥ 8.4 | Each minor ~8 months; next LTS is 8.4 (11/2027) |
+
+Standard minors run out of support quickly: a project left on 8.1 or 8.2 needs a minor upgrade within months.
+Upgrade workflow and BC breaks: `symfony` skill, `references/upgrading.md`.
+
+Configuration rules for new projects (valid for 7.4 and 8.x):
+- No XML config (removed in 8.0) and no fluent config builders (`FrameworkConfig $framework`, removed in 8.0).
+- Bundle config in YAML (what Flex recipes write); service definitions in YAML or `config/services.php` with
+  `ContainerConfigurator`.
 
 ---
 
 ## 1. Project Initialization
 
 ```bash
-# Create Symfony project
-composer create-project symfony/skeleton my-project
+# Create Symfony project, pinned to the chosen line (sets extra.symfony.require)
+composer create-project symfony/skeleton:"7.4.*" my-project   # LTS
+# composer create-project symfony/skeleton:"8.2.*" my-project  # current minor, PHP 8.4+
 cd my-project
 
 # Install core bundles
@@ -695,7 +711,7 @@ public function challenge(): JsonResponse
 name: my-project
 type: php
 docroot: public
-php_version: "8.3"
+php_version: "8.4"          # minimum for Symfony 8.x; 7.4 LTS runs from 8.2
 webserver_type: nginx-fpm
 database:
     type: mariadb

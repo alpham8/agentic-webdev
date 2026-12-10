@@ -1,6 +1,6 @@
 ---
 name: symfony
-description: Use when developing with the Symfony framework or any of its components - service container, forms, serializer, messenger, mailer, security, validator, routing, console commands, Twig, Doctrine integration. Triggers on Symfony bundles, DI configuration, kernel events, PHP attributes for routing/messenger/security.
+description: Use when developing with the Symfony framework or any of its components - service container, forms, serializer, messenger, mailer, security, validator, routing, console commands, Twig, Doctrine integration - or when updating/upgrading Symfony (patch, minor, major 6.x → 7.x → 8.x, deprecations, recipes:update, UPGRADE files) and checking which features a version (6.3 – 8.2) offers. Triggers on Symfony bundles, DI configuration, kernel events, PHP attributes for routing/messenger/security, composer.json symfony/* constraints, extra.symfony.require.
 ---
 
 # Symfony Framework
@@ -24,7 +24,23 @@ description: Use when developing with the Symfony framework or any of its compon
 
 Symfony is a set of reusable PHP components and a full-stack web framework. Key design principles: **explicit over magic**, **configuration over convention**, **decoupled components**.
 
-Current LTS: **6.4** | Current stable: **7.4** | Next major: **8.0**
+### Versions
+
+| Version | Min PHP | Status (Dec 2026) |
+|---------|---------|-------------------|
+| 6.4 LTS | 8.1 | Security fixes only, until 11/2027 |
+| 7.4 LTS | 8.2 | Bug fixes until 11/2028, security until 11/2029 |
+| 8.1 | 8.4 | Maintained until 01/2027 |
+| 8.2 | 8.4 | Current stable, maintained until 07/2027 |
+
+6.3, 7.0–7.3 and 8.0 are end of life. Check https://symfony.com/releases for the live state.
+
+- **Which features exist in which version** (6.3 – 8.2, with examples): [references/whats-new.md](references/whats-new.md)
+- **Updating or upgrading a project** (patch, minor, major, deprecations, recipes, Rector, BC breaks of 7.0 and 8.0):
+  [references/upgrading.md](references/upgrading.md)
+
+Before suggesting an API, check the project's version (`composer show symfony/framework-bundle` or
+`extra.symfony.require` in `composer.json`). Examples below note the minimum version where it matters.
 
 ---
 
@@ -63,6 +79,17 @@ return function (ContainerConfigurator $container): void {
         ->exclude('../src/{DependencyInjection,Entity,Kernel.php}');
 };
 ```
+
+**Configuration formats by version:**
+
+- **XML** service and route files are deprecated in 7.4 and **removed in 8.0**. Never add new XML config.
+- **Fluent config builders** for bundle configuration (`return static function (FrameworkConfig $framework) {...}`)
+  are deprecated in 7.4 and removed in 8.0.
+- **Array-based PHP config** (7.4+): `return App::config(['framework' => [...]]);` in `config/packages/*.php` and
+  `Routes::config([...])` in `config/routes.php`, checked against array shapes in the generated `config/reference.php`
+  (commit it). Flex recipes still write YAML, so YAML remains the default for bundle configuration.
+- **Service definitions** with `ContainerConfigurator` (`config/services.php`, above) are not affected and stay valid in 8.x.
+- **8.2:** every component has its own bundle, so bundle config may drop the `framework:` root.
 
 ### Autowiring & Named Autowiring
 
@@ -312,6 +339,52 @@ public function review(
     #[MapEntity(id: 'review_id')] Review $review,
 ): Response {}
 ```
+
+### Request Data → Typed Arguments (6.3+)
+
+Map and validate request data in the signature instead of reading `$request` by hand. Validation errors answer
+HTTP 422, malformed data 400, an unsupported format 415.
+
+```php
+use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\Validator\Constraints as Assert;
+
+final class ProductReviewDto
+{
+    public function __construct(
+        #[Assert\NotBlank]
+        #[Assert\Length(min: 10, max: 500)]
+        public readonly string $comment,
+        #[Assert\Range(min: 1, max: 5)]
+        public readonly int $rating,
+    ) {
+    }
+}
+
+final class ProductApiController extends AbstractController
+{
+    #[Route('/api/products/{id}/reviews', methods: ['POST'])]
+    public function review(#[MapRequestPayload] ProductReviewDto $review): Response
+    {
+        // $review is typed and validated
+    }
+
+    #[Route('/api/products', methods: ['GET'])]
+    public function list(
+        #[MapQueryString] ProductFilterDto $filter,                         // whole query string → DTO
+        #[MapQueryParameter] int $page = 1,                                 // single parameter
+        #[MapQueryParameter(filter: \FILTER_VALIDATE_INT)] array $ids = [],
+    ): Response {
+        // ...
+    }
+}
+```
+
+`Request::get()` is deprecated since 7.4 and removed in 8.0. Read from the explicit bag:
+`$request->attributes->get('id')`, `$request->query->getInt('page', 1)`, `$request->request->getString('name')`,
+or `$request->getPayload()` (6.3+) for form and JSON bodies alike.
 
 ---
 
@@ -971,6 +1044,51 @@ framework:
 
 ## Console Commands
 
+### Invokable Commands (7.3+, recommended)
+
+No base class, no `configure()`: arguments and options are typed `__invoke()` parameters.
+
+```php
+use Symfony\Component\Console\Attribute\Argument;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\Option;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Style\SymfonyStyle;
+
+#[AsCommand(name: 'app:import-users', description: 'Import users from CSV file')]
+final class ImportUsersCommand
+{
+    public function __construct(private readonly UserImporter $importer)
+    {
+    }
+
+    public function __invoke(
+        SymfonyStyle $io,
+        #[Argument(description: 'Path to CSV file')] string $file,
+        #[Option(description: 'Do not persist changes')] bool $dryRun = false,   // --dry-run
+    ): int {
+        if (!is_file($file)) {
+            $io->error("File not found: {$file}");
+
+            return Command::FAILURE;
+        }
+
+        $this->importer->import($file, $dryRun);
+        $io->success('Import completed.');
+
+        return Command::SUCCESS;
+    }
+}
+```
+
+- Names derive from the parameter in kebab-case (`$dryRun` → `--dry-run`); `name:` overrides it.
+- Options always need a default; an argument with a default is optional.
+- **7.4:** backed enums as argument/option types, input DTOs via `#[MapInput]`, prompts via `#[Ask]` / `#[Interact]`.
+- **8.1:** `#[AsCommand]` on methods: several related commands in one class sharing one constructor.
+- **8.0:** `Application::add()` is removed, use `addCommand()`.
+
+### Classic Commands (before 7.3)
+
 ```php
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -1018,7 +1136,31 @@ class ImportUsersCommand extends Command
 
 ## Twig (Templating)
 
-### Custom Extension
+### Custom Extension via Attributes (7.3+, recommended)
+
+No `AbstractExtension`, no `getFilters()`; extensions are lazy-loaded.
+
+```php
+use Twig\Attribute\AsTwigFilter;
+use Twig\Attribute\AsTwigFunction;
+
+final class AppExtension
+{
+    #[AsTwigFilter('price')]
+    public function formatPrice(int $cents, string $currency = 'EUR'): string
+    {
+        return number_format($cents / 100, 2, ',', '.') . ' ' . $currency;
+    }
+
+    #[AsTwigFunction('app_version')]
+    public function getVersion(): string
+    {
+        return '2.0.0';
+    }
+}
+```
+
+### Custom Extension (before 7.3)
 
 ```php
 use Twig\Extension\AbstractExtension;
@@ -1154,7 +1296,34 @@ bin/console doctrine:migrations:migrate prev  # rollback one migration
 
 ---
 
-## Scheduler (Symfony 6.3+)
+## Scheduler (Symfony 6.3+, stable since 6.4)
+
+Single recurring tasks (6.4+): put the attribute on an invokable service or a command, no schedule provider needed.
+
+```php
+use Symfony\Component\Scheduler\Attribute\AsCronTask;
+use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
+
+#[AsCronTask('0 3 * * *', timezone: 'Europe/Berlin')]
+final class GenerateReports
+{
+    public function __invoke(): void
+    {
+        // ...
+    }
+}
+
+#[AsPeriodicTask(frequency: '1 hour', jitter: 60)]
+final class CleanupTempFiles
+{
+    public function __invoke(): void
+    {
+        // ...
+    }
+}
+```
+
+A schedule provider groups several messages into one named schedule:
 
 ```php
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
@@ -1867,6 +2036,10 @@ class ContactPlausibilityService
 13. **Double encryption** — When using Doctrine lifecycle listeners for encryption, guard against double-encrypting on `preUpdate` if the entity was already encrypted. Check if the value looks encrypted before re-encrypting.
 14. **Cache warmup without RequestStack** — Twig templates accessing `app.request.locale` fail during CLI cache warmup. Push a synthetic `Request` onto the `RequestStack` (see Real-World Patterns).
 15. **Messenger worker shutdown** — Suppress curl/HTTP warnings on `WorkerRunningEvent` with `$event->getWorker()->stop()` for graceful shutdown. Long-running workers need `--time-limit` or `--memory-limit`.
+16. **`Request::get()`** — Deprecated in 7.4, removed in 8.0. It searched attributes, query and body in an order nobody remembers. Use the explicit bag or `#[MapQueryParameter]` / `#[MapRequestPayload]`.
+17. **XML config and config builders in 7.4 projects** — Deprecated; they break the 8.0 upgrade at container compile time. Migrate to YAML or array-based PHP config before bumping (see [references/upgrading.md](references/upgrading.md)).
+18. **Runtime `addListener()` (8.2)** — Adding listeners or subscribers to the shared `event_dispatcher` at runtime is deprecated, also in functional tests. Register them via `#[AsEventListener]` or service tags.
+19. **Using a feature newer than the project** — Invokable commands (7.3), Twig attribute extensions (7.3), `#[MapInput]` (7.4), array PHP config (7.4) do not exist in 6.4/7.2 projects. Check the version first.
 
 ---
 
@@ -1880,3 +2053,6 @@ class ContactPlausibilityService
 | Cookbook | https://symfony.com/doc/current/the-fast-track/en/index.html |
 | SymfonyCasts | https://symfonycasts.com/ |
 | API Reference | https://api.symfony.com/ |
+| Releases and support dates | https://symfony.com/releases |
+| Upgrading (minor / major) | https://symfony.com/doc/current/setup/upgrade_minor.html, https://symfony.com/doc/current/setup/upgrade_major.html |
+| "New in Symfony" blog series | https://symfony.com/blog/category/living-on-the-edge |

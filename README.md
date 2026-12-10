@@ -54,7 +54,7 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, �
 - **ECMAScript Skills** — TypeScript type system, Vue 2/3, Svelte 5, async patterns, decorators
 - **Content Testing** — Deep assertion skill ensuring tests verify actual content, not just status codes. 4-level depth pyramid, checklists for pages, APIs, feeds, forms, SEO, i18n
 - **Accessibility** — WCAG 2.1 AA checklist, keyboard navigation, ARIA, form accessibility
-- **20 Coding Rules** — PSR-12 baseline, security, type safety, clean code, performance, testing, git workflow, CSS Box Model ordering, C++ conventions
+- **20 Coding Rules** — PER Coding Style (PSR-12 compatible) baseline, security, type safety, clean code, performance, testing, git workflow, CSS Box Model ordering, C++ conventions
 - **3 German Writing Skills** — Technical colleague voice, product copywriter, marketing copywriter (sales-psychology, trust ladder, anti-AI-slop)
 - **SEO Skill** — On-page SEO reference for blog posts and landing pages: SERP limits (title, meta, slug), heading hierarchy, image SEO, structured data (BlogPosting, BreadcrumbList, FAQPage), Open Graph, E-E-A-T, Core Web Vitals, German SEO specifics (umlauts, Flesch DE, hreflang DACH)
 - **5 Safety Hooks** — Format-on-save, static analysis, type checking, destructive command guard, context-mode plugin cache self-heal
@@ -589,7 +589,7 @@ The `seo` skill was compiled from Google's official documentation and leading SE
 
 The `rules/` baseline and several skills draw heavily on:
 
-- [PSR-12 — Extended Coding Style](https://www.php-fig.org/psr/psr-12/)
+- [PER Coding Style 3.1](https://www.php-fig.org/per/coding-style/), successor of [PSR-12 — Extended Coding Style](https://www.php-fig.org/psr/psr-12/)
 - [WCAG 2.1 AA](https://www.w3.org/TR/WCAG21/)
 - [Conventional Commits](https://www.conventionalcommits.org/)
 - [OWASP Top 10](https://owasp.org/www-project-top-ten/)

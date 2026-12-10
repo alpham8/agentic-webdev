@@ -30,7 +30,7 @@ This rule applies to **all languages and frameworks** — PHP, TypeScript, Pytho
 - [ ] Build passes with no new errors
 - [ ] All tests pass
 - [ ] No new linter warnings
-- [ ] Formatting compliant (Prettier / PSR-12 equivalent)
+- [ ] Formatting compliant (Prettier / PER-CS equivalent)
 - [ ] No secrets, credentials, or debug output committed
 - [ ] End-to-end tests pass
 - [ ] All interactive UI elements are within the visible viewport and reachable by the user (no off-screen, hidden, or unreachable controls)

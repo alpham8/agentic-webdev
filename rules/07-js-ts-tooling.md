@@ -15,7 +15,7 @@
 }
 ```
 
-### ESLint (enforce PSR-12 intent)
+### ESLint (enforce PER-CS intent)
 
 - Forbid `var`
 - Prefer `const`

@@ -1,6 +1,6 @@
-## 1) Coding Standard: PSR-12 Across All Languages
+## 1) Coding Standard: PER Coding Style Across All Languages
 
-[PSR-12](https://www.php-fig.org/psr/psr-12/) is the **universal style reference**. Where it is PHP-specific, apply its intent to every other language consistently.
+[PER Coding Style 3.1](https://www.php-fig.org/per/coding-style/) is the **universal style reference**. It extends, expands and replaces [PSR-12](https://www.php-fig.org/psr/psr-12/) and also covers syntax PSR-12 predates (enums, attributes, property hooks, short closures, the pipe operator). Code that follows PER-CS is PSR-12 compatible, and tools configured for PSR-12 remain valid. Where it is PHP-specific, apply its intent to every other language consistently.
 
 | Rule | Value |
 |---|---|
@@ -15,11 +15,11 @@
 | Operators / keywords | Consistent whitespace around them |
 | One action per line | No clever dense one-liners |
 
-If a language's tooling cannot reproduce PSR-12 brace placement exactly, enforce the closest consistent equivalent and **prioritize readability and consistency**.
+If a language's tooling cannot reproduce PER-CS brace placement exactly, enforce the closest consistent equivalent and **prioritize readability and consistency**.
 
-### Brace Placement in JavaScript / TypeScript (PSR-12 Intent)
+### Brace Placement in JavaScript / TypeScript (PER-CS Intent)
 
-Opening braces for **classes, methods, and functions** go on their **own line** — matching PHP PSR-12 brace placement. Control structures (`if`, `for`, `while`, etc.) keep the opening brace on the same line.
+Opening braces for **classes, methods, and functions** go on their **own line** — matching PHP PER-CS (and PSR-12) brace placement. Control structures (`if`, `for`, `while`, etc.) keep the opening brace on the same line.
 
 ```typescript
 // ❌ Bad — opening brace on same line as function/class declaration
@@ -70,9 +70,9 @@ Splitting attributes across multiple lines breaks whitespace-removal tools in HT
 
 This applies to all HTML, Twig, and template files. The 120-character limit does **not** apply to HTML element lines.
 
-### PHP: `declare(strict_types=1)` on Its Own Line (PSR-12)
+### PHP: `declare(strict_types=1)` on Its Own Line (PER-CS)
 
-Per PSR-12's file layout rules, the opening `<?php` tag stands alone on its own line, followed by a blank line, then the `declare(strict_types=1);` statement alone on its own line, followed by a blank line before the namespace declaration. Never combine `<?php` and `declare(strict_types=1);` on the same line.
+Per the PER-CS file header rules (unchanged from PSR-12), the opening `<?php` tag stands alone on its own line, followed by a blank line, then the `declare(strict_types=1);` statement alone on its own line, followed by a blank line before the namespace declaration. Never combine `<?php` and `declare(strict_types=1);` on the same line.
 
 ```php
 // ❌ Bad — combined on one line

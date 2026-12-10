@@ -58,9 +58,11 @@ The web updater is only meant for small shops. Renamed env vars from old setups:
 - Raising only `shopware/core` while `administration`, `storefront`, `elasticsearch` stay locked and plugins still say
   `~6.6` produces dozens of solver conflicts. Make plugins compatible first, then update all `shopware/*` with `-W`.
 - **Flex recipes:** run `composer recipes:update` for the shopware recipes and review every file. Keep your own
-  `.env`/DDEV setup; reject recipe changes that do not fit (e.g. Docker `compose.yaml`). **Check new routes** — a
-  recipe once added an unauthenticated `/mcp` route; Shopware's own MCP endpoints are `/api/_mcp` and
-  `/store-api/_mcp` (authenticated; tools per integration via allowlist).
+  `.env`/DDEV setup; reject recipe changes that do not fit (e.g. Docker `compose.yaml`). **Check new routes** — the
+  `symfony/mcp-bundle` recipe (0.13+) adds `config/routes/mcp.yaml` and `config/packages/mcp.yaml` with an
+  unauthenticated `/mcp` route and `registry: '*'`; in Shopware remove both files (`debug:router | grep mcp`).
+  Shopware's own MCP endpoints are `/api/_mcp` and `/store-api/_mcp` (authenticated; Admin tools per integration
+  via allowlist). Background: `symfony` skill, `references/mcp.md`.
 - `"You have requested a non-existent parameter shopware.service_registry.url"` (6.7.16+, `assets:install` exits
   255): `config/bundles.php` lacks `Shopware\Core\Service\Service::class` — register it or update the recipes.
 - **composer-patches against core:** re-check every patch on each update; drop it once upstream has the fix. With

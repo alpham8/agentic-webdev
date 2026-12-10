@@ -154,11 +154,12 @@ scripts `bin/build-*.sh` / `bin/watch-*.sh` still exist in 6.6 and 6.7 but are d
 | 6.7.3.1 | OpenSearch 3.x support |
 | 6.7.6.0 | PHP 8.5 support |
 | 6.7.7 | Symfony 7.4 (php-redis ≥ 6.1), `Request::get()` deprecated, DBAL 4.4 |
+| 6.7.11 | MCP server introduced behind the `MCP_SERVER` feature flag |
 | 6.7.12 | opt-in dedicated `webhook` messenger transport |
-| 6.7.14 | MCP server no longer behind a feature flag |
+| 6.7.14 | MCP server no longer behind a feature flag (still experimental until 6.8) |
 | 6.7.15 | long-term branch (security fixes until 2031); document generation v2 |
-| 6.7.16 | MCP integrations need an explicit allowlist; services bundle required in `bundles.php` |
-| 6.7.17 | Node 25 for admin; storefront requires npm ≥ 11.8 |
+| 6.7.16 | MCP integrations need an explicit allowlist (unset now means nothing allowed); services bundle required in `bundles.php` |
+| 6.7.17 | Node 25 for admin; storefront requires npm ≥ 11.8; OAuth login for MCP clients on `/api/_mcp`; MCP tools return `McpToolResult` |
 
 ## Shopware 6.8 (planned 2027-06-01)
 

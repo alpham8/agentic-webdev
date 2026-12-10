@@ -1,6 +1,6 @@
 ---
 name: php
-description: Use when writing PHP code - modern PHP 8 features, strict typing, enums, readonly, OOP patterns, PSR standards, security (file inclusion, SQL injection, XSS, CSRF, sessions, password hashing, file uploads). Triggers on .php files, composer.json, PHP classes, declare(strict_types=1).
+description: Use when writing PHP code - modern PHP 8 features up to 8.5 (pipe operator, clone with, URI extension, NoDiscard), PHP 8.5 deprecations and upgrades, strict typing, enums, readonly, OOP patterns, PSR standards, security (file inclusion, SQL injection, XSS, CSRF, sessions, password hashing, file uploads). Triggers on .php files, composer.json, PHP classes, declare(strict_types=1).
 ---
 
 # PHP
@@ -18,7 +18,16 @@ description: Use when writing PHP code - modern PHP 8 features, strict typing, e
 
 ## Overview
 
-PHP is a general-purpose scripting language especially suited to server-side web development. Current version: **8.4** (LTS: 8.2).
+PHP is a general-purpose scripting language especially suited to server-side web development. This skill covers the language up to **PHP 8.5** (released 20 Nov 2025). PHP 8.6 was released on 19 Nov 2026 and is not covered yet.
+
+PHP has no LTS releases: every branch gets two years of active support plus two years of security fixes. Check the current state at https://www.php.net/supported-versions.php before choosing a target version.
+
+| Branch | Active support until | Security fixes until |
+|--------|---------------------|----------------------|
+| 8.2 | 31 Dec 2024 | 31 Dec 2026 |
+| 8.3 | 31 Dec 2025 | 31 Dec 2027 |
+| 8.4 | 31 Dec 2026 | 31 Dec 2028 |
+| 8.5 | 31 Dec 2027 | 31 Dec 2029 |
 
 **Key principles:**
 - `declare(strict_types=1);` in every file
@@ -62,7 +71,7 @@ Framework-interoperable standards. Adopt wherever possible.
 
 ---
 
-## Modern PHP Features (8.0 - 8.4)
+## Modern PHP Features (8.0 - 8.5)
 
 ### Constructor Promotion (8.0)
 
@@ -232,6 +241,156 @@ class Counter
     }
 }
 ```
+
+Since 8.5 asymmetric visibility also works on static properties.
+
+### Pipe Operator (8.5)
+
+`|>` passes the left value as the single argument to the callable on the right. Chains read top to bottom instead of inside out.
+
+```php
+$slug = $title
+    |> trim(...)
+    |> (fn (string $s): string => str_replace(' ', '-', $s))
+    |> strtolower(...);
+```
+
+- The right side must be a callable taking exactly one required argument. Use first-class callable syntax (`trim(...)`) or a closure.
+- Arrow functions must be wrapped in parentheses.
+- Prefer it for linear transformations. A chain with branching logic belongs in a named method.
+
+### Clone With (8.5)
+
+`clone` is now a function and accepts properties to overwrite, including `readonly` ones. This makes "wither" methods on readonly classes a one-liner:
+
+```php
+final readonly class Money
+{
+    public function __construct(
+        public int $amount,
+        public string $currency,
+    ) {
+    }
+
+    public function withAmount(int $amount): self
+    {
+        return clone($this, ['amount' => $amount]);
+    }
+}
+```
+
+The write follows normal visibility rules: a `public readonly` property is only writable from inside the class, so withers belong in the class itself.
+
+### `#[\NoDiscard]` and `(void)` (8.5)
+
+```php
+#[\NoDiscard]
+function reserveStock(Product $product, int $quantity): Reservation
+{
+    // ...
+}
+
+reserveStock($product, 2);           // Warning: return value should be used
+$reservation = reserveStock($product, 2);
+(void) reserveStock($product, 2);    // intentionally ignored, no warning
+```
+
+Use it on functions whose result carries the outcome (immutable withers, results that must be checked). Ignoring such a value is almost always a bug.
+
+### Closures in Constant Expressions (8.5)
+
+Static closures and first-class callables are allowed in attribute arguments, parameter and property defaults, and constants:
+
+```php
+final class PriceFormatter
+{
+    public function __construct(
+        private readonly \Closure $format = static function (int $cents): string {
+            return number_format($cents / 100, 2, ',', '.');
+        },
+    ) {
+    }
+}
+
+final class CustomerInput
+{
+    #[Validate(static function (string $value): bool {
+        return $value !== '';
+    })]
+    public string $name = '';
+}
+```
+
+Casts are allowed in constant expressions as well (`const LIMIT = (int) 10.5;`).
+
+### URI Extension (8.5)
+
+Always available. It parses and modifies URIs by RFC 3986 (`Uri\Rfc3986\Uri`) or the WHATWG URL standard browsers use (`Uri\WhatWg\Url`). Prefer it over `parse_url()`, which is not standards-compliant and differs from browsers in edge cases. That gap is a classic source of SSRF and open-redirect bypasses.
+
+```php
+use Uri\Rfc3986\Uri;
+use Uri\WhatWg\Url;
+
+$uri = new Uri('https://example.com/shop?page=2');  // throws on invalid input
+$uri->getHost();                                    // "example.com"
+$next = $uri->withQuery('page=3');                  // immutable
+
+$maybe = Uri::parse($input);                        // null instead of an exception
+
+// Validate redirect targets the way a browser would resolve them
+$target = new Url($redirectParam);
+if ($target->getAsciiHost() !== 'example.com') {
+    throw new InvalidRedirectException();
+}
+```
+
+### Smaller Additions (8.5)
+
+| Feature | Use |
+|---------|-----|
+| `array_first()`, `array_last()` | First/last value, `null` for an empty array |
+| `#[\Override]` on properties | Fails if no parent property is overridden |
+| `#[\Deprecated]` on traits and constants | Deprecation notice when used |
+| Attributes on global `const` | `#[\Deprecated] const OLD = 1;` (not on `define()`) |
+| `final` in constructor promotion | `public function __construct(final public string $id)` |
+| `Closure::getCurrent()` | Recursion inside an anonymous function |
+| `get_error_handler()`, `get_exception_handler()` | Read the active handler without replacing it |
+| `#[\DelayedTargetValidation]` | Move invalid-target errors of core attributes from compile time to `newInstance()` |
+| Fatal error backtraces | Fatal errors (e.g. max execution time) include a stack trace |
+| `setcookie()` / `setrawcookie()` | New `partitioned` option (CHIPS) |
+| `curl_share_init_persistent()` | DNS/connection cache shared across requests |
+| `Dom\Element::getElementsByClassName()`, `insertAdjacentHTML()` | DOM API parity with browsers |
+| `grapheme_levenshtein()` | Edit distance on user-perceived characters |
+
+### Upgrading to 8.5: Deprecations and Breaks
+
+| Deprecated / changed | Use instead |
+|----------------------|-------------|
+| Backtick operator `` `ls` `` | `Symfony\Component\Process\Process` (or `shell_exec()` where unavoidable) |
+| `(boolean)`, `(integer)`, `(double)`, `(binary)` | `(bool)`, `(int)`, `(float)`, `(string)` |
+| `case X;` (semicolon) | `case X:` |
+| `null` as array offset, `array_key_exists(null, …)` | `''` or an explicit key |
+| `__sleep()` / `__wakeup()` (soft-deprecated) | `__serialize()` / `__unserialize()` |
+| `__debugInfo()` returning `null` | Return `[]` |
+| `$http_response_header` | `http_get_last_response_headers()` |
+| `curl_close()`, `curl_share_close()`, `finfo_close()`, `xml_parser_free()`, `imagedestroy()` | Remove the call; objects are freed automatically |
+| `PDO::MYSQL_ATTR_*`, `PDO::PGSQL_*`, `PDO::SQLITE_*`, … | `Pdo\Mysql::ATTR_*`, `Pdo\Pgsql::…`, `Pdo\Sqlite::…` |
+| PDO `uri:` DSN scheme | Inline DSN |
+| `ReflectionProperty::setAccessible()` and friends | Remove the call, it has no effect |
+| `SplObjectStorage::attach()/detach()/contains()` | `offsetSet()`, `offsetUnset()`, `offsetExists()` |
+| `chr()` outside 0–255, `ord()` with multi-byte strings | Validate the input first |
+| `DATE_RFC7231`, `DateTimeInterface::RFC7231` | Explicit format string |
+| `socket_set_timeout()` | `stream_set_timeout()` |
+| `register_argc_argv` for web SAPIs | `register_argc_argv=0`, read `$_GET` |
+| `intl.error_level` | `intl.use_exceptions=1` |
+
+New warnings and breaks to check while upgrading:
+
+- Casting a float (or float-like string) that does not fit into `int` emits a warning, so does casting `NAN`.
+- Destructuring a non-array value (other than `null`) with `[]` or `list()` emits a warning.
+- `disable_classes` INI setting is removed.
+- OPcache is always compiled in. `zend_extension=opcache.so` now emits a warning: remove it from `php.ini`.
+- `class_alias()` can no longer use `array` or `callable` as alias names.
 
 ---
 
@@ -483,7 +642,7 @@ $code = random_int(100000, 999999);     // secure
 | `unserialize()` | Object injection | `json_decode()` for untrusted data |
 | `extract()` | Variable overwrite | Explicit assignment |
 | `$$variable` | Variable variables | Array access |
-| `system()`, `passthru()` | Command injection | `Symfony\Component\Process\Process` |
+| `system()`, `passthru()`, backticks | Command injection | `Symfony\Component\Process\Process` (backticks deprecated in 8.5) |
 | `assert()` with string | Code execution | Boolean expressions only |
 
 ### Security Headers
@@ -556,6 +715,8 @@ $this->cache ??= new ArrayCache();
 $active = array_filter($users, fn (User $u) => $u->isActive());
 $names = array_map(fn (User $u) => $u->getName(), $users);
 $total = array_reduce($items, fn (int $sum, Item $i) => $sum + $i->getPrice(), 0);
+$latest = array_last($events);   // 8.5: null for an empty array
+$first = array_first($events);   // 8.5
 ```
 
 ### String Functions
@@ -644,6 +805,9 @@ Safe also provides `Safe\DateTimeImmutable` whose methods throw instead of retur
 8. **`header()` after output** -- Headers before any output. Check for BOM, whitespace.
 9. **Float comparison** -- Never `===` floats. Use `abs($a - $b) < PHP_FLOAT_EPSILON`.
 10. **`str_replace` chain** -- Replaces in sequence, earlier results can be re-replaced. Use `strtr()`.
+11. **`PDO::MYSQL_ATTR_*` in config (8.5)** -- Deprecated, also inside Doctrine `options:` in YAML (`!php/const PDO::MYSQL_ATTR_INIT_COMMAND`). Use `Pdo\Mysql::ATTR_INIT_COMMAND`, which exists since 8.4.
+12. **`null` as array key (8.5)** -- `$map[null]` and `array_key_exists(null, …)` are deprecated. A nullable variable used as a key is usually a missing guard clause.
+13. **`parse_url()` for security checks** -- Not standards-compliant; browsers may resolve the same string to another host. Since 8.5 use `Uri\WhatWg\Url` for redirect and SSRF checks.
 
 ---
 
@@ -652,6 +816,8 @@ Safe also provides `Safe\DateTimeImmutable` whose methods throw instead of retur
 | Resource | URL |
 |----------|-----|
 | Official Manual | https://www.php.net/manual/en/ |
+| Migration 8.4 → 8.5 | https://www.php.net/manual/en/migration85.php |
+| Supported Versions | https://www.php.net/supported-versions.php |
 | PHP-FIG (PSR Standards) | https://www.php-fig.org/ |
 | Security Manual | https://www.php.net/manual/en/security.php |
 | Packagist | https://packagist.org/ |

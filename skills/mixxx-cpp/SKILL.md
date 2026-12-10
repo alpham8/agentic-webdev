@@ -345,14 +345,16 @@ while respecting light skin colors. Threshold 0.65 catches grey `#999` (lightnes
 
 ### Translations
 
-- 77 `.ts` files in `res/translations/`, XML format (Qt Linguist)
-- Context is the class name: `<name>DlgPrefWaveformDlg</name>`
-- New strings: add `<message>` entries inside the matching `<context>` block
-- Source strings from `.ui` files reference `<location filename="..." line="..."/>`
-- Unconfident translations: mark as `<translation type="unfinished"/>`
-- **NEVER run `lupdate6` on a single `.ui` file** — it removes all other translations from the `.ts` file. Instead, manually insert `<message>` XML blocks.
-- Mixxx uses Transifex for community translation — `unfinished` entries appear there
-- For new UI strings: translate into all 28+ languages you know confidently, mark the rest `type="unfinished"`
+**Never touch `res/translations/*.ts` in a PR.** Maintainers update the translation
+template and pull the translations from Transifex manually; the translations
+themselves are done by humans there. PRs that edit `.ts` files get rejected in
+review, and every upstream translation pull turns them into merge conflicts.
+
+- Mark user-visible strings for translation in code only: `tr("...")` in C++,
+  translatable text in `.ui` files. Write them in English.
+- Do not run `lupdate` and do not commit generated `.ts`/`.qm` changes.
+- A PR branch that already contains `.ts` edits: revert them in a separate commit
+  (`git checkout <merge-base> -- res/translations`) before merging upstream.
 
 ## Code Style Quick Reference
 
@@ -393,7 +395,8 @@ cmake --build build --target mixxx 2>&1 | grep 'warning:' | grep -v 'upstream_fi
 # 3. Run relevant tests
 cd build && ctest --output-on-failure -R TestSuiteName
 
-# 4. Translations — add to all 77 .ts files for new user-facing strings
+# 4. No translation files in the diff (Transifex handles them)
+git diff --stat origin/main...HEAD -- res/translations  # must be empty
 ```
 
 ### Multi-file Feature Checklist
@@ -408,5 +411,6 @@ When adding a new waveform feature, these files typically need changes:
 6. **Factory settings** — `src/waveform/waveformwidgetfactory.h/.cpp` (if configurable)
 7. **Preferences UI** — `src/preferences/dialog/dlgprefwaveform*`
 8. **Legacy skins** — `res/skins/{LateNight,Deere,Shade,Tango}/*.xml`
-9. **Translations** — `res/translations/mixxx_*.ts` (77 files)
-10. **Tests** — `src/test/`
+9. **Tests** — `src/test/`
+
+User-visible strings only need `tr()`; `res/translations/` is never part of the PR.

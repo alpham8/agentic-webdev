@@ -59,7 +59,7 @@ ddev exec bin/console theme:change --all
 ddev exec bin/console theme:dump
 
 # Build storefront assets (JS/CSS bundle)
-ddev exec bin/build-storefront.sh
+ddev exec shopware-cli project storefront-build     # legacy: bin/build-storefront.sh (deprecated)
 ```
 
 ---
@@ -67,27 +67,28 @@ ddev exec bin/build-storefront.sh
 ## Administration
 
 ```bash
-# Full admin build (6.6 and 6.7): bundle:dump, npm ci per extension, build, assets:install
-ddev exec bin/build-administration.sh
+# Full admin build (6.6 and 6.7)
+ddev exec shopware-cli project admin-build
 
-# Only plugin/app admin code, skip the core build (much faster)
+# Only extensions in custom/static-plugins
+ddev exec shopware-cli project admin-build --only-custom-static-extensions
+
+# Legacy script (deprecated, still works): skip the core build, only plugin/app admin code
 ddev exec env SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 bin/build-administration.sh
 ```
 
-> `bin/build-administration.sh` and `bin/watch-administration.sh` come from the Symfony Flex recipe and exist in 6.6
-> **and** 6.7. If a project lacks them, run `composer recipes:install shopware/administration --force` and review the
-> diff. Without `bundle:dump` the build fails ("var/plugins.json could not be found" / "paths[0] must be of type
+> Since May 2026 the Flex recipes mark `bin/build-administration.sh`, `bin/build-storefront.sh`, `bin/watch-administration.sh` and `bin/watch-storefront.sh` as deprecated (they still run and print a notice); the replacements are `shopware-cli project admin-build|storefront-build|admin-watch|storefront-watch`. `shopware-cli` must be installed in the web
+> container (`.ddev/web-build/Dockerfile.shopware-cli`, see `shopware-cli`). Without `bundle:dump` the build fails ("var/plugins.json could not be found" / "paths[0] must be of type
 > string"). 6.7 builds with Vite — details in `shopware-administration`.
 
 ---
 
 ## Asset Watching (HMR / Dev Server)
 
-In a project (production template) the storefront watcher is `bin/watch-storefront.sh` or
-`shopware-cli project storefront-watch` — webpack hot proxy on port 9998 (assets 9999, `STOREFRONT_PROXY_PORT` /
+In a project (production template) the storefront watcher is `shopware-cli project storefront-watch` (legacy:
+`bin/watch-storefront.sh`, deprecated) — webpack hot proxy on port 9998 (assets 9999, `STOREFRONT_PROXY_PORT` /
 `STOREFRONT_ASSETS_PORT`). Since 6.7.11 core also offers a Vite-based `composer run storefront:dev-server` (port 5175,
-`STOREFRONT_VITE_PORT`) that serves theme JS/SCSS without the proxy; the docs describe both, so check which one your
-project's scripts call. DDEV must expose the port so the browser can reach it.
+`STOREFRONT_VITE_PORT`) for the Shopware source code (platform checkout), serving theme JS/SCSS without the proxy. DDEV must expose the port so the browser can reach it.
 
 ### 1. Expose ports in `.ddev/config.yaml`
 
@@ -104,7 +105,7 @@ Then apply: `ddev restart`
 ### 2. Start the watcher
 
 ```bash
-ddev exec bin/watch-storefront.sh
+ddev exec shopware-cli project storefront-watch     # legacy: bin/watch-storefront.sh
 ```
 
 The watcher is now reachable at: `https://<project>.ddev.site:9998`
@@ -131,7 +132,7 @@ Shopware automatically injects the hot-reload script when `APP_ENV=dev` and the 
 ```
 
 ```bash
-ddev exec bin/watch-administration.sh
+ddev exec shopware-cli project admin-watch     # legacy: bin/watch-administration.sh
 ```
 
 Admin HMR URL (6.7): `https://<project>.ddev.site:5173`. The watch script binds to `HOST` (default `localhost`) and

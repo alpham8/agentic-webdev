@@ -177,8 +177,8 @@ window.PluginManager.register('MyPlugin', () => import('./my-plugin/my-plugin.pl
 - `init()` is the entry point; `this.el` is the matched element. Override core plugins with
   `PluginManager.override()`.
 - **Build:** `bin/console theme:compile` compiles SCSS only — JavaScript needs a storefront build:
-  `bin/build-storefront.sh` or `shopware-cli project storefront-build`; watcher `shopware-cli project storefront-watch`
-  / `bin/watch-storefront.sh` (6.7.11+: `composer storefront:dev-server`, Vite).
+  `shopware-cli project storefront-build`; watcher `shopware-cli project storefront-watch` (legacy, deprecated:
+  `bin/build-storefront.sh` / `bin/watch-storefront.sh`; platform checkout 6.7.11+: `composer storefront:dev-server`, Vite).
 - Output `src/Resources/app/storefront/dist/storefront/js/<plugin-name>/<plugin-name>.js` — **ship it with the
   plugin**; shops do not build plugin JS on install.
 - `iterator.helper.js` is deprecated for 6.8 — use native loops.

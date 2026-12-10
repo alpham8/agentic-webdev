@@ -78,8 +78,8 @@ a complete primary/unique key — for versioned entities that includes `version_
 | 6.7 | Vue 3, compat layer removed | **Vite** | **Meteor `mt-*`** | 5.3 |
 | 6.8 | Vue 3 | **Vite 8** (Rolldown) | Meteor | — |
 
-`bin/build-administration.sh` / `bin/watch-administration.sh` / `bin/build-storefront.sh` exist in 6.6 **and** 6.7
-(shipped by the Symfony Flex recipes). Details of the Vite switch: `shopware-administration`.
+Builds and watchers: `shopware-cli project admin-build|storefront-build|admin-watch|storefront-watch`. The recipe
+scripts `bin/build-*.sh` / `bin/watch-*.sh` still exist in 6.6 and 6.7 but are deprecated since May 2026. Details of the Vite switch: `shopware-administration`.
 
 ---
 

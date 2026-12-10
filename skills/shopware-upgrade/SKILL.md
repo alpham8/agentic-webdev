@@ -128,7 +128,7 @@ banner before measuring; wait for AJAX. Every diff hit is a hypothesis to verify
 ## Phase 4 — Administration
 
 - 6.7 loads plugin admin code only from Vite builds. Missing `src/Resources/public/administration/.vite/entrypoints.json`
-  → plugin silently absent. Rebuild with 6.7 (`bin/build-administration.sh`), then `assets:install`.
+  → plugin silently absent. Rebuild with 6.7 (`shopware-cli project admin-build`), then `assets:install`.
 - Admin build in a Node-only CI image is a green no-op — the job needs PHP and Composer.
 
 ## Phase 5 — Background Processing and Logs

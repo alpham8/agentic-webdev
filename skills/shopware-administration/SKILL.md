@@ -27,10 +27,11 @@ UI. `bin/console system:check` reports it via the administration readiness check
 
 | Task | Command |
 |---|---|
-| Full admin build (project) | `bin/build-administration.sh` (bundle:dump, feature:dump, npm ci per extension, build, assets:install) |
-| Only extensions, skip core build | `SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 bin/build-administration.sh` |
+| Full admin build (project) | `shopware-cli project admin-build` (legacy, deprecated since 2026-05: `bin/build-administration.sh`) |
+| Only `custom/static-plugins` | `shopware-cli project admin-build --only-custom-static-extensions` |
+| Only extensions, skip core build (legacy script) | `SHOPWARE_ADMIN_BUILD_ONLY_EXTENSIONS=1 bin/build-administration.sh` |
 | Skip one extension | `SKIP_<TECHNICAL_NAME>=1` (uppercase, `-` → `_`) |
-| Dev server with HMR | `bin/watch-administration.sh` — core on **`ADMIN_PORT` (default 5173)**, each plugin its own Vite server on the next free ports (5174, …) |
+| Dev server with HMR | `shopware-cli project admin-watch` (`--only-extensions a,b`, `--skip-extensions a,b`; legacy `bin/watch-administration.sh`) — core on **`ADMIN_PORT` (default 5173)**, each plugin its own Vite server on the next free ports (5174, …) |
 | Production sourcemaps | `GENERATE_SOURCEMAPS=true` |
 | Build plugin assets only | `shopware-cli extension build <path>` |
 | Store plugin ZIP | `shopware-cli extension package <path>` (adds `checksum.json`; `extension zip` is a deprecated alias) |

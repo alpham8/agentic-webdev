@@ -128,8 +128,8 @@ locale file names there, ensure `en-GB.json` exists, refresh the app.
 | What | Command |
 |---|---|
 | SCSS + assets + theme config | `bin/console theme:compile` (PHP SCSS compiler; **no JS build**) |
-| Theme/plugin JS (and SCSS) | `shopware-cli project storefront-build` or `bin/build-storefront.sh` |
-| Dev server with hot reload (port 9998) | `shopware-cli project storefront-watch` or `bin/watch-storefront.sh`; platform checkout: `composer run storefront:dev-server` (6.7.11.0+, before: `watch:storefront`) |
+| Theme/plugin JS (and SCSS) | `shopware-cli project storefront-build` (legacy, deprecated: `bin/build-storefront.sh`) |
+| Dev server with hot reload (port 9998) | `shopware-cli project storefront-watch` (legacy: `bin/watch-storefront.sh`); platform checkout: `composer run storefront:dev-server` (6.7.11.0+, before: `watch:storefront`) |
 | Extension ZIP | `shopware-cli extension build` (builds `dist/`) |
 
 The built JS in `dist/` must be shipped with the theme. npm packages used only from SCSS are not installed by

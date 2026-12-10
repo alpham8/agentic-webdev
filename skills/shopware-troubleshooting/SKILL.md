@@ -46,8 +46,8 @@ See the `shopware` skill for the map of Shopware skills.
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Twig override has no effect | Wrong path, or using `{% extends %}` instead of `{% sw_extends %}` | Mirror path from `vendor/shopware/storefront/Resources/views/`, use `{% sw_extends %}` |
-| JS plugin not initialising | Selector not matching, or JS not built (`theme:compile` compiles SCSS only) | Check `data-*` attribute; build JS with `bin/build-storefront.sh` / `shopware-cli project storefront-build` and ship `Resources/app/storefront/dist/` |
-| Admin changes not visible | Admin assets not rebuilt | `bin/build-administration.sh` (runs `bundle:dump` first) — see `shopware-administration` |
+| JS plugin not initialising | Selector not matching, or JS not built (`theme:compile` compiles SCSS only) | Check `data-*` attribute; build JS with `shopware-cli project storefront-build` (legacy `bin/build-storefront.sh`) and ship `Resources/app/storefront/dist/` |
+| Admin changes not visible | Admin assets not rebuilt | `shopware-cli project admin-build` (legacy `bin/build-administration.sh`) — see `shopware-administration` |
 | Custom data undefined in template | Data not attached to the page | In the `*PageLoadedEvent` subscriber call `$event->getPage()->addExtension('my_key', $struct)` (a `Struct`); read `page.extensions.my_key` in Twig. Header/footer (ESI, 6.7) see no page data |
 
 ### Cache & Performance Issues
@@ -67,7 +67,7 @@ See the `shopware` skill for the map of Shopware skills.
 | `APP_SECRET` missing error | Not set for this environment | Set it in `.env.local` / server env (≥ 32 chars, `bin/console system:generate-app-secret`); `.env` is committed, `.env.dist` belongs to the old ZIP template |
 | White page / 500 after update | Plugin incompatible with new SW version | Deactivate plugins one by one; check `var/log/` |
 | 500 "Unknown column …" or missing config values after update | `plugin:update` never ran (composer brings code, not schema) | `plugin:update <Name> -n` per plugin until `plugin:list` shows 0 upgradeable — see `shopware-upgrade` |
-| Plugin admin module missing after 6.7 update | Plugin ships only a 6.6 webpack build; 6.7 reads `.vite/entrypoints.json` | Rebuild with 6.7 (`bin/build-administration.sh`), `assets:install` — see `shopware-administration` |
+| Plugin admin module missing after 6.7 update | Plugin ships only a 6.6 webpack build; 6.7 reads `.vite/entrypoints.json` | Rebuild with 6.7 (`shopware-cli project admin-build`), `assets:install` — see `shopware-administration` |
 | "non-existent parameter shopware.service_registry.url", `assets:install` exit 255 (6.7.16+) | Services bundle missing in `config/bundles.php` (old Flex recipes) | Register `Shopware\Core\Service\Service::class` or `composer recipes:update` |
 | `srcset=""` / empty attributes after 6.7 update | Copied core block uses renamed variables (`srcsetValue` → `srcsetValues`) | Re-copy the block from the target version — see `shopware-upgrade` |
 | `composer update` fails: "… conflicts with shopware/conflicts" | A third-party release is blocked for this core version (intended) | Keep the allowed version or update Shopware; never work around it — see `shopware-deployment` |

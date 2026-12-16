@@ -1,5 +1,7 @@
 import { execFile, spawn } from 'child_process'
-import { access, constants } from 'fs/promises'
+import { access, constants, realpath } from 'fs/promises'
+import { homedir } from 'os'
+import { join, resolve } from 'path'
 import { promisify } from 'util'
 
 const execFileAsync = promisify(execFile)
@@ -23,6 +25,11 @@ const DANGEROUS_PATTERNS: readonly RegExp[] = [
 ]
 
 const PRETTIER_EXTENSIONS = new Set(['ts', 'tsx', 'js', 'jsx', 'vue', 'json', 'css', 'scss'])
+
+const FILE_TOOLS: ReadonlySet<string> = new Set(['read', 'edit', 'write'])
+const EDIT_TOOLS: ReadonlySet<string> = new Set(['edit', 'write'])
+const PATH_KEYS: readonly string[] = ['path', 'filePath']
+const EXECUTION_SUCCEEDED = 'session.execution.succeeded'
 
 // ---------------------------------------------------------------------------
 // Optional layer — activates only when claudekit / python + security-guidance
@@ -54,54 +61,80 @@ const SELF_REVIEW_PROMPT = [
     'Behebe gefundene Probleme, bevor du fortfährst.',
 ].join('\n')
 
-interface ToolBeforeInput
+/**
+ * Payload of OpenCode's `execute.before` tool hook. `input` holds the raw tool
+ * arguments (`path`, `command`, `oldString`, ...) and is not validated by OpenCode
+ * for plugins, so every field is read defensively.
+ */
+interface ToolBeforeEvent
 {
     tool: string
     sessionID: string
-    callID: string
+    input: unknown
 }
 
-interface ToolBeforeOutput
+/**
+ * Text block of a tool result, the part of the result the model reads.
+ */
+interface TextContent
 {
-    args: Record<string, unknown>
+    type: 'text'
+    text: string
 }
 
-interface ToolAfterInput
+/**
+ * Result of a completed tool call. Replacing `content` on the hook event changes
+ * what the model sees as the tool's answer.
+ */
+interface ToolResult
 {
-    tool: string
-    sessionID: string
-    callID: string
-    args: Record<string, unknown>
+    output?: unknown
+    content?: string | ReadonlyArray<TextContent | { type: string }>
+    metadata?: Record<string, unknown>
 }
 
-interface ToolAfterOutput
-{
-    title: string
-    output: string
-    metadata: Record<string, unknown>
-}
+/**
+ * Payload of OpenCode's `execute.after` tool hook, discriminated by `status`.
+ * Only a completed call carries a mutable `result`.
+ */
+type ToolAfterEvent =
+    | { tool: string; sessionID: string; input: unknown; status: 'completed'; result: ToolResult }
+    | { tool: string; sessionID: string; input: unknown; status: 'error'; error: unknown }
 
-interface OpencodeEvent
+/**
+ * Server event as delivered by `ctx.event.subscribe()`; only the fields this
+ * plugin reads. `location` is absent for events that are not bound to a directory.
+ */
+interface ServerEvent
 {
     type: string
-    properties?: { sessionID?: string }
+    location?: { directory?: string }
+    data?: { sessionID?: string }
 }
 
-interface OpencodeClient
+/**
+ * Session API of the plugin context, reduced to the prompt call the self-review needs.
+ */
+interface SessionApi
 {
-    session: {
-        prompt: (params: {
-            path: { id: string }
-            body: { parts: Array<{ type: string; text: string }> }
-        }) => Promise<unknown>
-    }
+    prompt(params: { sessionID: string; text: string }): Promise<unknown>
 }
 
+/**
+ * The subset of the OpenCode 2 plugin context this plugin uses. Typed locally so
+ * the plugin needs no installed `@opencode/plugin` package to load.
+ */
 interface PluginContext
 {
-    directory?: string
-    worktree?: string
-    client?: OpencodeClient
+    location: { directory: string }
+    tool: {
+        hook(name: 'execute.before', callback: (event: ToolBeforeEvent) => Promise<void>): Promise<unknown>
+        hook(name: 'execute.after', callback: (event: ToolAfterEvent) => Promise<void>): Promise<unknown>
+    }
+    event: {
+        subscribe(options: { types?: string[]; signal?: AbortSignal }): AsyncIterable<ServerEvent>
+    }
+    session: SessionApi
 }
 
 interface HookResult
@@ -109,6 +142,12 @@ interface HookResult
     code: number
     stdout: string
     stderr: string
+}
+
+interface ReviewState
+{
+    edited: boolean
+    inFlight: boolean
 }
 
 async function fileExists(path: string): Promise<boolean>
@@ -152,6 +191,39 @@ function claudeToolName(tool: string): string
     return CLAUDE_TOOL_NAMES[tool] ?? tool
 }
 
+/**
+ * Reads a string argument from untyped tool input.
+ *
+ * @param input Raw tool arguments as OpenCode passes them to the hook.
+ * @param key Argument name, e.g. `path` or `newString`.
+ * @return The value, or an empty string when the argument is missing or not a string.
+ */
+function stringField(input: unknown, key: string): string
+{
+    if (typeof input !== 'object' || input === null) {
+        return ''
+    }
+
+    const value = (input as Record<string, unknown>)[key]
+
+    return typeof value === 'string' ? value : ''
+}
+
+/**
+ * Reads the target file of a file tool call. OpenCode 2 names the argument
+ * `path`, OpenCode 1 named it `filePath`; both are accepted so a future rename
+ * cannot silently switch the file guard and the post-edit checks off.
+ *
+ * @param input Raw tool arguments as OpenCode passes them to the hook.
+ * @return The path as given by the model (relative or absolute), or an empty string.
+ */
+function filePathOf(input: unknown): string
+{
+    const path = stringField(input, 'path')
+
+    return path !== '' ? path : stringField(input, 'filePath')
+}
+
 function guardBash(command: string): void
 {
     for (const pattern of DANGEROUS_PATTERNS) {
@@ -164,7 +236,14 @@ function guardBash(command: string): void
     }
 }
 
-async function formatOnSave(file: string): Promise<void>
+/**
+ * Formats a changed file in place with the project's own formatter.
+ *
+ * @param file Absolute path of the changed file.
+ * @param cwd Project root; the formatter binaries are looked up there, because the
+ *            OpenCode 2 server does not run with the project as working directory.
+ */
+async function formatOnSave(file: string, cwd: string): Promise<void>
 {
     if (!await fileExists(file)) {
         return
@@ -173,52 +252,68 @@ async function formatOnSave(file: string): Promise<void>
     const ext = getExtension(file)
 
     if (ext === 'php') {
-        if (await fileExists('vendor/bin/php-cs-fixer')) {
-            await execFileAsync('vendor/bin/php-cs-fixer', ['fix', file, '--quiet'])
+        const fixer = join(cwd, 'vendor/bin/php-cs-fixer')
+        if (await fileExists(fixer)) {
+            await execFileAsync(fixer, ['fix', file, '--quiet'], { cwd })
         }
         return
     }
 
     if (PRETTIER_EXTENSIONS.has(ext)) {
-        if (await fileExists('node_modules/.bin/prettier')) {
-            await execFileAsync('node_modules/.bin/prettier', ['--write', file, '--log-level', 'silent'])
+        const prettier = join(cwd, 'node_modules/.bin/prettier')
+        if (await fileExists(prettier)) {
+            await execFileAsync(prettier, ['--write', file, '--log-level', 'silent'], { cwd })
         }
     }
 }
 
-/** Runs PHPStan on a PHP file and returns its findings (empty when clean). */
-async function phpstanCheck(file: string): Promise<string>
+/**
+ * Runs PHPStan on a PHP file and returns its findings (empty when clean).
+ *
+ * @param file Absolute path of the changed file.
+ * @param cwd Project root holding `vendor/bin/phpstan` and its configuration.
+ */
+async function phpstanCheck(file: string, cwd: string): Promise<string>
 {
     if (getExtension(file) !== 'php') {
         return ''
     }
 
-    if (!await fileExists(file) || !await fileExists('vendor/bin/phpstan')) {
+    const phpstan = join(cwd, 'vendor/bin/phpstan')
+
+    if (!await fileExists(file) || !await fileExists(phpstan)) {
         return ''
     }
 
     try {
-        await execFileAsync('vendor/bin/phpstan', ['analyse', file, '--no-progress', '--error-format=raw'])
+        await execFileAsync(phpstan, ['analyse', file, '--no-progress', '--error-format=raw'], { cwd })
         return ''
     } catch (error: unknown) {
         return extractOutput(error, 20)
     }
 }
 
-/** Type-checks the project on .ts/.tsx changes and returns errors (empty when clean). */
-async function tscCheck(file: string): Promise<string>
+/**
+ * Type-checks the project on .ts/.tsx changes and returns errors (empty when clean).
+ *
+ * @param file Absolute path of the changed file; only its extension decides whether to run.
+ * @param cwd Project root holding `tsconfig.json` and `node_modules/.bin/tsc`.
+ */
+async function tscCheck(file: string, cwd: string): Promise<string>
 {
     const ext = getExtension(file)
     if (ext !== 'ts' && ext !== 'tsx') {
         return ''
     }
 
-    if (!await fileExists('node_modules/.bin/tsc') || !await fileExists('tsconfig.json')) {
+    const tsc = join(cwd, 'node_modules/.bin/tsc')
+
+    if (!await fileExists(tsc) || !await fileExists(join(cwd, 'tsconfig.json'))) {
         return ''
     }
 
     try {
-        await execFileAsync('node_modules/.bin/tsc', ['--noEmit', '--pretty', 'false'])
+        await execFileAsync(tsc, ['--noEmit', '--pretty', 'false'], { cwd })
         return ''
     } catch (error: unknown) {
         return extractOutput(error, 30)
@@ -349,134 +444,264 @@ async function securityCheck(tool: string, filePath: string, changed: string, cw
     return ''
 }
 
-const hooks = async (ctx: PluginContext) =>
+/**
+ * Every spelling under which a tool may access the given path, so the file guard
+ * judges the file the tool really opens: the raw argument, the absolute path with
+ * `~` expanded, and the symlink-free target when the file already exists.
+ *
+ * @param filePath Path argument as the model passed it.
+ * @param projectRoot Base directory for relative paths, the same one the tools use.
+ * @return Distinct path variants, the raw argument first.
+ */
+async function pathVariants(filePath: string, projectRoot: string): Promise<string[]>
 {
-    const projectRoot = ctx.worktree ?? ctx.directory ?? process.cwd()
+    const expanded = filePath === '~' || filePath.startsWith('~/')
+        ? join(homedir(), filePath.slice(1))
+        : filePath
+    const absolute = resolve(projectRoot, expanded)
+    const variants = new Set<string>([filePath, absolute])
 
-    // self-review state, scoped per session: review once per edit-burst and
-    // never let the injected review turn trigger another review.
-    const reviewState = new Map<string, { edited: boolean; inFlight: boolean }>()
+    try {
+        variants.add(await realpath(absolute))
+    } catch {
+        // The file does not exist yet (write) — there is no link to follow.
+    }
 
-    const stateFor = (sessionID: string): { edited: boolean; inFlight: boolean } => {
-        let state = reviewState.get(sessionID)
+    return [...variants]
+}
+
+/**
+ * Pre-execution guard: blocks dangerous shell commands and lets claudekit's
+ * file-guard veto access to sensitive files. Throwing aborts the tool call and
+ * reports the message to the model. Commands are checked for every tool that
+ * passes a `command` argument, not only for a tool of a known name, so a renamed
+ * shell tool stays guarded. Every known path argument is checked, so a call
+ * carrying both keys cannot slip a second path past the guard.
+ *
+ * @param event Hook payload of the tool call about to run.
+ * @param projectRoot Directory the plugin instance was loaded for; relative paths resolve against it.
+ */
+async function guardToolCall(event: ToolBeforeEvent, projectRoot: string): Promise<void>
+{
+    const command = stringField(event.input, 'command')
+
+    if (command !== '') {
+        guardBash(command)
+    }
+
+    if (!FILE_TOOLS.has(event.tool)) {
+        return
+    }
+
+    for (const key of PATH_KEYS) {
+        const filePath = stringField(event.input, key)
+
+        if (filePath === '') {
+            continue
+        }
+
+        for (const candidate of await pathVariants(filePath, projectRoot)) {
+            await guardFileAccess(event.tool, candidate, projectRoot)
+        }
+    }
+}
+
+/**
+ * Formats a file the model just changed, then runs the static checks on the
+ * formatted result.
+ *
+ * @param tool `edit` or `write`; decides which changed text the checks receive.
+ * @param input Raw tool arguments of the completed call.
+ * @param projectRoot Directory the plugin instance was loaded for.
+ * @return All findings joined into one text, or an empty string when every check is clean.
+ */
+async function collectEditWarnings(tool: string, input: unknown, projectRoot: string): Promise<string>
+{
+    const filePath = resolve(projectRoot, filePathOf(input))
+    const newString = stringField(input, 'newString')
+    const content = stringField(input, 'content')
+
+    await formatOnSave(filePath, projectRoot)
+
+    const postPayload = {
+        hook_event_name: 'PostToolUse',
+        tool_name: claudeToolName(tool),
+        cwd: projectRoot,
+        tool_input: { file_path: filePath },
+    }
+
+    const commentPayload = {
+        ...postPayload,
+        tool_input: { file_path: filePath, old_string: stringField(input, 'oldString'), new_string: newString },
+    }
+
+    const results = await Promise.all([
+        phpstanCheck(filePath, projectRoot),
+        tscCheck(filePath, projectRoot),
+        claudekitCheck('check-any-changed', postPayload),
+        tool === 'edit' ? claudekitCheck('check-comment-replacement', commentPayload) : Promise.resolve(''),
+        securityCheck(tool, filePath, content !== '' ? content : newString, projectRoot),
+    ])
+
+    return results.filter((message) => message.trim() !== '').join('\n\n')
+}
+
+/**
+ * Appends hook findings to a tool result so the model reads them with the tool's answer.
+ *
+ * @param result Result of the completed edit or write call.
+ * @param warnings Findings text, never empty.
+ * @return A copy of the result with the findings appended to its content.
+ */
+function withWarnings(result: ToolResult, warnings: string): ToolResult
+{
+    const text = `\n\n--- Statische Analyse (Hook-Warnungen) ---\n${warnings}`
+
+    if (typeof result.content === 'string') {
+        return { ...result, content: result.content + text }
+    }
+
+    const note: TextContent = { type: 'text', text }
+
+    return { ...result, content: [...(result.content ?? []), note] }
+}
+
+/**
+ * Tracks per session whether the model changed files, and asks for one
+ * self-review after an execution that edited something. The review turn itself
+ * never triggers another review, so the loop always ends after one round.
+ */
+class SelfReviewTracker
+{
+    private readonly states = new Map<string, ReviewState>()
+
+    /**
+     * @param session Session API used to send the review prompt.
+     */
+    public constructor(private readonly session: SessionApi)
+    {
+    }
+
+    /**
+     * Records that a file was edited in the session's current execution.
+     *
+     * @param sessionID Session the edit happened in.
+     */
+    public markEdited(sessionID: string): void
+    {
+        this.stateFor(sessionID).edited = true
+    }
+
+    /**
+     * Called when an execution of the session finished successfully. Sends the
+     * review prompt after an editing execution; clears the state after the
+     * review execution and drops idle sessions so the map stays small.
+     *
+     * @param sessionID Session whose execution just succeeded.
+     */
+    public async onExecutionSucceeded(sessionID: string): Promise<void>
+    {
+        const state = this.stateFor(sessionID)
+
+        if (state.inFlight || !state.edited) {
+            this.states.delete(sessionID)
+            return
+        }
+
+        state.edited = false
+        state.inFlight = true
+
+        try {
+            await this.session.prompt({ sessionID, text: SELF_REVIEW_PROMPT })
+        } catch {
+            // Injection failed (e.g. API shape mismatch) — never break the session.
+            this.states.delete(sessionID)
+        }
+    }
+
+    private stateFor(sessionID: string): ReviewState
+    {
+        let state = this.states.get(sessionID)
 
         if (state === undefined) {
             state = { edited: false, inFlight: false }
-            reviewState.set(sessionID, state)
+            this.states.set(sessionID, state)
         }
 
         return state
     }
-
-    return {
-        'tool.execute.before': async (input: ToolBeforeInput, output: ToolBeforeOutput) => {
-            const args = output.args
-
-            if (input.tool === 'bash') {
-                const command = typeof args['command'] === 'string' ? args['command'] : ''
-                guardBash(command)
-                return
-            }
-
-            if (input.tool === 'read' || input.tool === 'edit' || input.tool === 'write') {
-                const filePath = typeof args['filePath'] === 'string' ? args['filePath'] : ''
-
-                if (filePath !== '') {
-                    await guardFileAccess(input.tool, filePath, projectRoot)
-                }
-            }
-        },
-
-        'tool.execute.after': async (input: ToolAfterInput, output: ToolAfterOutput) => {
-            if (input.tool !== 'edit' && input.tool !== 'write') {
-                return
-            }
-
-            const filePath = typeof input.args['filePath'] === 'string' ? input.args['filePath'] : ''
-
-            if (filePath === '') {
-                return
-            }
-
-            stateFor(input.sessionID).edited = true
-
-            // Format on disk first so the static checks see the formatted result.
-            await formatOnSave(filePath)
-
-            const changed = typeof input.args['content'] === 'string'
-                ? input.args['content']
-                : (typeof input.args['newString'] === 'string' ? input.args['newString'] : '')
-
-            const postPayload = {
-                hook_event_name: 'PostToolUse',
-                tool_name: claudeToolName(input.tool),
-                cwd: projectRoot,
-                tool_input: { file_path: filePath },
-            }
-
-            const commentPayload = {
-                ...postPayload,
-                tool_input: {
-                    file_path: filePath,
-                    old_string: typeof input.args['oldString'] === 'string' ? input.args['oldString'] : '',
-                    new_string: typeof input.args['newString'] === 'string' ? input.args['newString'] : '',
-                },
-            }
-
-            const results = await Promise.all([
-                phpstanCheck(filePath),
-                tscCheck(filePath),
-                claudekitCheck('check-any-changed', postPayload),
-                input.tool === 'edit' ? claudekitCheck('check-comment-replacement', commentPayload) : Promise.resolve(''),
-                securityCheck(input.tool, filePath, changed, projectRoot),
-            ])
-
-            const warnings = results.filter((message) => message.trim() !== '')
-
-            // Surface formatter/static-analysis/security warnings back to the model.
-            if (warnings.length > 0 && typeof output.output === 'string') {
-                output.output += `\n\n--- Statische Analyse (Hook-Warnungen) ---\n${warnings.join('\n\n')}`
-            }
-        },
-
-        event: async ({ event }: { event: OpencodeEvent }) => {
-            if (event.type !== 'session.idle') {
-                return
-            }
-
-            const sessionID = event.properties?.sessionID ?? ''
-
-            if (sessionID === '') {
-                return
-            }
-
-            const state = stateFor(sessionID)
-
-            // The self-review turn itself just went idle — clear state, never loop.
-            if (state.inFlight) {
-                state.inFlight = false
-                state.edited = false
-                return
-            }
-
-            if (!state.edited || ctx.client === undefined) {
-                return
-            }
-
-            state.edited = false
-            state.inFlight = true
-
-            try {
-                await ctx.client.session.prompt({
-                    path: { id: sessionID },
-                    body: { parts: [{ type: 'text', text: SELF_REVIEW_PROMPT }] },
-                })
-            } catch {
-                // Injection failed (e.g. SDK shape mismatch) — never break the session.
-                state.inFlight = false
-            }
-        },
-    }
 }
 
-export default hooks
+/**
+ * Listens for finished executions of sessions in this plugin's directory and
+ * hands them to the self-review tracker until the signal aborts.
+ *
+ * @param ctx Plugin context providing the server event stream.
+ * @param tracker Self-review state of this plugin instance.
+ * @param signal Aborted when the plugin unloads.
+ */
+function watchExecutions(ctx: PluginContext, tracker: SelfReviewTracker, signal: AbortSignal): void
+{
+    const projectRoot = ctx.location.directory
+
+    void (async () => {
+        try {
+            for await (const event of ctx.event.subscribe({ types: [EXECUTION_SUCCEEDED], signal })) {
+                const sessionID = event.data?.sessionID ?? ''
+                const directory = event.location?.directory ?? projectRoot
+
+                if (sessionID !== '' && directory === projectRoot) {
+                    void tracker.onExecutionSucceeded(sessionID)
+                }
+            }
+        } catch {
+            // The stream rejects with an abort error when the plugin unloads.
+        }
+    })()
+}
+
+/**
+ * agentic-webdev hooks for OpenCode 2: guards before tool calls, formatting and
+ * static checks after edits, and one self-review after an editing execution.
+ * Mirrors the Claude Code shell hooks in `adapters/claude/hooks/`.
+ */
+export default {
+    id: 'agentic-webdev.hooks',
+
+    /**
+     * Registers the hooks for the directory this instance was loaded for.
+     *
+     * @param ctx OpenCode 2 plugin context.
+     * @return Cleanup that stops the event subscription when the plugin unloads.
+     */
+    async setup(ctx: PluginContext): Promise<() => void>
+    {
+        const projectRoot = ctx.location.directory
+        const tracker = new SelfReviewTracker(ctx.session)
+        const controller = new AbortController()
+
+        await ctx.tool.hook('execute.before', (event) => guardToolCall(event, projectRoot))
+
+        await ctx.tool.hook('execute.after', async (event) => {
+            if (event.status !== 'completed' || !EDIT_TOOLS.has(event.tool)) {
+                return
+            }
+
+            if (filePathOf(event.input) === '') {
+                return
+            }
+
+            tracker.markEdited(event.sessionID)
+
+            const warnings = await collectEditWarnings(event.tool, event.input, projectRoot)
+
+            if (warnings !== '') {
+                event.result = withWarnings(event.result, warnings)
+            }
+        })
+
+        watchExecutions(ctx, tracker, controller.signal)
+
+        return () => controller.abort()
+    },
+}

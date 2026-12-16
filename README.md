@@ -67,7 +67,7 @@ I quickly discovered that a single instruction file (`CLAUDE.md`, `AGENTS.md`, â
 | `rules/` | 20 rule files â€” binding coding standards, tool-independent |
 | `skills/` | 31 domain-specific reference skills, tool-independent (Agent Skills standard) |
 | `adapters/claude/` | Claude Code specifics: `CLAUDE.md`, `settings.json`, hooks |
-| `adapters/opencode/` | opencode specifics: `AGENTS.md`, `opencode.json`, plugin hooks |
+| `adapters/opencode/` | opencode specifics: `AGENTS.md`, `opencode.json`, plugin hooks (OpenCode 2 plugin API; V1 plugins do not load in V2) |
 | `adapters/qwen/` | Qwen Code specifics: `QWEN.md` with the rule imports |
 | `scripts/` | Validation scripts for this repository's own rules and skills (not installed into projects) |
 

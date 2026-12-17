@@ -116,7 +116,7 @@ scripts `bin/build-*.sh` / `bin/watch-*.sh` still exist in 6.6 and 6.7 but are d
 - Axios 1.x available next to 0.x (`CancelToken` → `AbortController`); 6.8 is 1.x only.
 
 **Cache and storefront rendering**
-- **Delayed cache invalidation** is the default (scheduled task `shopware.invalidate_cache`; the docs state 5 min in the caching guide and 20 s in the scheduled-task table — check `scheduled-task:list`).
+- **Delayed cache invalidation** is the default (scheduled task `shopware.invalidate_cache`, every 5 min unless overridden — check `scheduled-task:list`).
   Immediate: header `sw-force-cache-invalidate: 1`, `bin/console cache:clear:delayed`.
 - **Store API route caching removed** (`Cached*Route` classes gone), fine-grained cache tagging removed.
 - **Header and footer rendered via ESI** (`frontend.header`, `frontend.footer`, templates

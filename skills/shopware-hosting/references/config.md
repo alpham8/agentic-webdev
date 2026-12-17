@@ -84,9 +84,9 @@ shopware:
 | `bin/console cache:pool:clear --all` | object cache only |
 | `bin/console cache:clear:delayed` | pending delayed invalidations now |
 
-- Delayed invalidation runs via the scheduled task `shopware.invalidate_cache` — the docs give both "every 5 minutes"
-  (caching guide, performance tweaks) and 20 s (scheduled-task table); check `scheduled_task.run_interval`. A
-  stopped scheduler means caches are never invalidated.
+- Delayed invalidation runs via the scheduled task `shopware.invalidate_cache`, by default every 5 minutes (300 s);
+  a shop can override it, the effective value is in `scheduled_task.run_interval`. A stopped scheduler means caches
+  are never invalidated.
 - `SHOPWARE_HTTP_DEFAULT_TTL` (default 7200) is deprecated, removed in 6.8 — use `shopware.http_cache.policies`,
   `default_policies`, `route_policies` (behind the `CACHE_REWORK` flag in 6.7).
 - Reverse proxy: `shopware.http_cache.reverse_proxy` (Varnish needs the XKey module since 6.7; Fastly via

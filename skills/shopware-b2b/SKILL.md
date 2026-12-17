@@ -63,9 +63,6 @@ final class QuickOrderController
 }
 ```
 
-> The docs sample injects `$customerSpecificFeatureService` but calls `$this->customerB2BFeatureService` — a typo.
-> Use the injected property name.
-
 - Twig: `{% if customerHasFeature('QUICK_ORDER') %}…{% endif %}` (single argument: the component's technical code).
 
 ## Migrating B2B Suite → B2B Components

@@ -121,7 +121,7 @@ locale file names there, ensure `en-GB.json` exists, refresh the app.
 - **Icons:** `{% sw_icon 'my-icon' style { 'namespace': 'SwagBasicExampleTheme' } %}`; SVGs in
   `Resources/app/storefront/dist/assets/icon/<pack>/` (`default`, `solid` or own pack via `pack`). Without a namespace
   the Storefront's icons are used.
-- The docs page on Bootstrap variables still says "Bootstrap 4" — the storefront uses Bootstrap 5.3.
+- The storefront uses Bootstrap 5.3 — look up variables in the Bootstrap 5.3 docs.
 
 ## Building
 
